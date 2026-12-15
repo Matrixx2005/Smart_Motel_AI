@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:quan_li_nha_tro/shared/widgets/auth_building_scene.dart';
 import 'package:quan_li_nha_tro/shared/widgets/auth_frame.dart';
 import 'package:quan_li_nha_tro/shared/widgets/auth_neural_scene.dart';
+import 'package:quan_li_nha_tro/shared/widgets/auth_tunnel_scene.dart';
 
 void main() {
   testWidgets('auth shell fits narrow, desktop, and enlarged text layouts',
@@ -83,7 +84,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('larger building hero fits mobile and desktop login layouts',
+  testWidgets('tunnel backdrop fits mobile and desktop login layouts',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -104,7 +105,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.byType(AuthBuildingScene), findsOneWidget);
+      expect(find.byType(AuthTunnelScene), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'Viewport $size');
     }
   });
