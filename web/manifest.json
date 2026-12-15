@@ -1,0 +1,19 @@
+{
+  "name": "Quản lý nhà trọ",
+  "short_name": "QL Nhà Trọ",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#1565C0",
+  "description": "Website quản lý phòng, hợp đồng, điện nước, hóa đơn cho nhà trọ.",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/motel.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

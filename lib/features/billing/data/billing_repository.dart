@@ -1,0 +1,431 @@
+import '../../../core/utils/user_error.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../properties/domain/property.dart';
+import '../domain/invoice.dart';
+import '../domain/meter_reading.dart';
+import '../domain/meter_type.dart';
+import '../domain/property_rate.dart';
+
+/// Kết quả tạo hóa đơn cho MỘT phòng, dùng để báo cáo lại cho chủ nhà
+/// sau khi bấm "Tạo hóa đơn cho cả nhà trọ" — vì có thể có phòng thiếu
+/// chỉ số, đã có hóa đơn rồi, hoặc thiếu cấu hình giá.
+class InvoiceGenerationResult {
+  const InvoiceGenerationResult({
+    required this.roomCode,
+    required this.success,
+    required this.message,
+  });
+
+  final String roomCode;
+  final bool success;
+  final String message;
+}
+
+/// Số liệu tổng hợp cho Dashboard.
+class DashboardStats {
+  const DashboardStats(
+      {required this.revenueThisMonth, required this.outstandingDebt});
+
+  /// Tổng số tiền đã THU (payments.amount, kind = 'invoice') có
+  /// `paid_at` rơi vào tháng hiện tại — không phụ thuộc hóa đơn đó
+  /// thuộc kỳ nào (một hóa đơn tháng trước vẫn có thể được trả tháng
+  /// này, và vẫn tính vào doanh thu THÁNG NÀY).
+  final int revenueThisMonth;
+
+  /// Tổng `total - paid_amount` của mọi hóa đơn còn phải thu (trạng
+  /// thái `issued`/`partially_paid`/`overdue`), không giới hạn theo
+  /// kỳ — đây là tổng công nợ hiện tại của cả nhà trọ.
+  final int outstandingDebt;
+}
+
+/// Doanh thu (tiền đã thu, theo ngày trả) của MỘT tháng — một điểm dữ
+/// liệu trong biểu đồ doanh thu theo tháng ở trang Báo cáo.
+class MonthlyRevenue {
+  const MonthlyRevenue({required this.month, required this.amount});
+
+  /// Luôn là ngày 1 đầu tháng (giờ local), dùng để lấy nhãn tháng/năm.
+  final DateTime month;
+
+  /// Tổng `payments.amount` (kind = 'invoice') có `paid_at` rơi vào
+  /// tháng này — cùng định nghĩa với `DashboardStats.revenueThisMonth`.
+  final int amount;
+}
+
+/// Thao tác dữ liệu + nghiệp vụ tính hóa đơn cho `property_rates`,
+/// `meter_readings`, `invoices`, `invoice_items`.
+///
+/// Công thức áp dụng (đúng theo yêu cầu):
+/// - Tiền điện = (chỉ số điện mới - chỉ số điện cũ) × đơn giá điện
+///   (`property_rates`, meter_type = 'electricity'). Chỉ MỘT cách tính
+///   duy nhất.
+/// - Tiền nước = tùy [WaterBillingMethod] của nhà trọ:
+///   - `perM3`: giống công thức điện, dùng `property_rates` +
+///     `meter_readings` với meter_type = 'water'.
+///   - `perPerson`: số người đang ở trong phòng (đếm từ
+///     `contract_tenants` còn hiệu lực) × `property.waterPricePerPerson`.
+///   - `flatPerRoom`: đúng bằng `property.waterFlatPrice`, không phụ
+///     thuộc chỉ số hay số người.
+/// - Dịch vụ khác (wifi, gửi xe...) = mỗi dịch vụ đang gán cho hợp
+///   đồng (`contract_services`, xem `features/services`) được cộng
+///   một dòng `item_type = 'service'`, số tiền = `quantity ×
+///   unit_price` của dịch vụ đó tại thời điểm tạo hóa đơn. Dịch vụ đã
+///   bị chủ nhà ngừng cung cấp (`property_services.is_active = false`)
+///   bị bỏ qua, dù hợp đồng vẫn còn gán — xem `_fetchContractServiceItems`.
+/// - `invoice_items.amount` và `invoices.subtotal/total` đều do
+///   Postgres TỰ TÍNH qua trigger — repository chỉ insert
+///   quantity/unit_price, không tự cộng tổng.
+class BillingRepository {
+  BillingRepository(this._client);
+
+  final SupabaseClient _client;
+
+  // -------------------------------------------------------------
+  // Giá điện / nước theo m³ (property_rates)
+  // -------------------------------------------------------------
+
+  /// Giá đang áp dụng (dòng có `effective_from` gần nhất, không vượt
+  /// quá hôm nay) — hoặc `null` nếu chưa từng cài giá cho loại này.
+  Future<PropertyRate?> fetchCurrentRate({
+    required String propertyId,
+    required MeterType type,
+  }) async {
+    final rows = await _client
+        .from('property_rates')
+        .select()
+        .eq('property_id', propertyId)
+        .eq('meter_type', type.dbValue)
+        .lte('effective_from', _dateOnly(DateTime.now()))
+        .order('effective_from', ascending: false)
+        .limit(1);
+
+    final list = rows as List;
+    if (list.isEmpty) return null;
+    return PropertyRate.fromJson(list.first as Map<String, dynamic>);
+  }
+
+  /// Thêm một mức giá mới, mặc định áp dụng từ đầu tháng hiện tại. Không sửa/xóa giá
+  /// cũ (xem lưu ý lịch sử giá trong `PropertyRate`).
+  Future<void> setCurrentRate({
+    required String propertyId,
+    required MeterType type,
+    required int unitPrice,
+    DateTime? effectiveFrom,
+  }) async {
+    await _client.from('property_rates').insert({
+      'property_id': propertyId,
+      'meter_type': type.dbValue,
+      'unit_price': unitPrice,
+      'effective_from': _dateOnly(effectiveFrom ??
+          DateTime(DateTime.now().year, DateTime.now().month, 1)),
+    });
+  }
+
+  Future<void> saveBillingSettings(
+      {required String propertyId,
+      required WaterBillingMethod method,
+      required DateTime effectiveFrom,
+      int? electricityPrice,
+      int? waterPrice,
+      int? waterPerPerson,
+      int? waterFlat}) async {
+    await _client.rpc('save_billing_settings', params: {
+      'p_property_id': propertyId,
+      'p_water_method': method.dbValue,
+      'p_water_per_person': waterPerPerson,
+      'p_water_flat': waterFlat,
+      'p_effective_from': _dateOnly(effectiveFrom),
+      'p_electricity_price': electricityPrice,
+      'p_water_price': waterPrice,
+    });
+  }
+
+  // -------------------------------------------------------------
+  // Chỉ số điện / nước (meter_readings)
+  // -------------------------------------------------------------
+
+  /// Toàn bộ chỉ số đã ghi của nhà trọ trong một kỳ (tháng) — dùng để
+  /// hiển thị bảng nhập chỉ số.
+  Future<List<MeterReading>> fetchReadingsForPeriod({
+    required String propertyId,
+    required DateTime periodMonth,
+  }) async {
+    final rows = await _client
+        .from('meter_readings')
+        .select('*, rooms!inner(property_id)')
+        .eq('rooms.property_id', propertyId)
+        .eq('period_month', _dateOnly(periodMonth));
+
+    return (rows as List)
+        .map((row) => MeterReading.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Ghi/sửa chỉ số của một phòng trong một kỳ. `(room_id, meter_type,
+  /// period_month)` là duy nhất nên dùng `.upsert()` — nhập lại chỉ số
+  /// cùng phòng/tháng sẽ tự cập nhật thay vì báo lỗi trùng.
+  Future<void> saveMeterReading({
+    required String roomId,
+    required MeterType type,
+    required DateTime periodMonth,
+    required double value,
+  }) async {
+    await _client.from('meter_readings').upsert(
+      {
+        'room_id': roomId,
+        'meter_type': type.dbValue,
+        'period_month': _dateOnly(periodMonth),
+        'reading_value': value,
+      },
+      onConflict: 'room_id,meter_type,period_month',
+    );
+  }
+
+  // -------------------------------------------------------------
+  // Hóa đơn (invoices + invoice_items)
+  // -------------------------------------------------------------
+
+  static const _invoiceSelectWithJoins =
+      '*, rooms!inner(code, property_id), invoice_items(*)';
+
+  Future<List<InvoiceView>> fetchInvoices({
+    required String propertyId,
+    DateTime? periodMonth,
+  }) async {
+    final builder = _client
+        .from('invoices')
+        .select(_invoiceSelectWithJoins)
+        .eq('rooms.property_id', propertyId);
+
+    final filtered = periodMonth != null
+        ? builder.eq('period_month', _dateOnly(periodMonth))
+        : builder;
+
+    final invoices = <InvoiceView>[];
+    const pageSize = 500;
+    for (var offset = 0;; offset += pageSize) {
+      final rows = await filtered
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+      invoices.addAll((rows as List)
+          .map((row) => InvoiceView.fromJson(row as Map<String, dynamic>)));
+      if (rows.length < pageSize) break;
+    }
+    return invoices;
+  }
+
+  Future<void> deleteInvoice(String invoiceId) async {
+    await _client.from('invoices').delete().eq('id', invoiceId);
+  }
+
+  /// Mọi hóa đơn CHƯA thanh toán xong (`issued`/`partially_paid`/
+  /// `overdue`), không giới hạn theo kỳ — dùng cho tab "Công nợ".
+  /// Sắp xếp theo hạn thanh toán gần nhất trước (hóa đơn trễ hạn lâu
+  /// nhất lên đầu).
+  Future<List<InvoiceView>> fetchOutstandingInvoices(String propertyId) async {
+    final all = await fetchInvoices(propertyId: propertyId);
+    final outstanding = all
+        .where((inv) =>
+            inv.status == InvoiceStatus.issued ||
+            inv.status == InvoiceStatus.partiallyPaid ||
+            inv.status == InvoiceStatus.overdue)
+        .toList()
+      ..sort((a, b) {
+        final da = a.dueDate ?? a.periodMonth;
+        final db = b.dueDate ?? b.periodMonth;
+        return da.compareTo(db);
+      });
+    return outstanding;
+  }
+
+  /// Số liệu tổng hợp cho Dashboard (doanh thu tháng này + tổng công
+  /// nợ hiện tại). Xem [DashboardStats] để biết chính xác ý nghĩa mỗi
+  /// số — đặc biệt là doanh thu tính theo NGÀY TRẢ TIỀN, không theo kỳ
+  /// hóa đơn.
+  Future<DashboardStats> fetchDashboardStats(String propertyId) async {
+    final summary = await _fetchFinancialSummary(propertyId, 1);
+    final series = summary['series'] as List;
+    return DashboardStats(
+        revenueThisMonth: _asInt(series.first['amount']),
+        outstandingDebt: _asInt(summary['outstanding_debt']));
+  }
+
+  Future<List<MonthlyRevenue>> fetchRevenueSeries(
+      {required String propertyId, int months = 6}) async {
+    final summary = await _fetchFinancialSummary(propertyId, months);
+    return (summary['series'] as List)
+        .map((row) => MonthlyRevenue(
+            month: DateTime.parse(row['month'] as String),
+            amount: _asInt(row['amount'])))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> _fetchFinancialSummary(
+      String propertyId, int months) async {
+    if (months < 1 || months > 24) throw ArgumentError.value(months, 'months');
+    final now = DateTime.now();
+    final periods = List.generate(months, (i) {
+      final start = DateTime(now.year, now.month - months + 1 + i, 1);
+      final end = DateTime(start.year, start.month + 1, 1);
+      return {
+        'month': _dateOnly(start),
+        'start': start.toUtc().toIso8601String(),
+        'end': end.toUtc().toIso8601String()
+      };
+    });
+    try {
+      return await _client.rpc('billing_financial_summary', params: {
+        'p_property_id': propertyId,
+        'p_periods': periods,
+      }) as Map<String, dynamic>;
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202' && error.code != '42883') rethrow;
+      return _readFinancialSummary(propertyId, periods);
+    }
+  }
+
+  Future<Map<String, dynamic>> _readFinancialSummary(
+      String propertyId, List<Map<String, String>> periods) async {
+    final results = await Future.wait([
+      _readSummaryInvoices(propertyId),
+      _readSummaryPayments(
+          propertyId, periods.first['start']!, periods.last['end']!),
+    ]);
+    // Legacy invoices may include the previous balance in total. Count original
+    // charges once and subtract actual receipts at contract level, including
+    // receipts formerly attached to a newer consolidated invoice.
+    final debtByContract = <String, int>{};
+    for (final row in results[0]) {
+      if (row['status'] == 'draft' || row['status'] == 'void') continue;
+      final contract = row['contract_id'] as String;
+      debtByContract[contract] = (debtByContract[contract] ?? 0) +
+          _asInt(row['subtotal']) -
+          _asInt(row['paid_amount']);
+    }
+    final series = periods.map((period) {
+      final start = DateTime.parse(period['start']!);
+      final end = DateTime.parse(period['end']!);
+      final amount = results[1].where((row) {
+        final date = DateTime.parse(row['paid_at'] as String);
+        return !date.isBefore(start) && date.isBefore(end);
+      }).fold<int>(0, (sum, row) => sum + _asInt(row['amount']));
+      return {'month': period['month'], 'amount': amount};
+    }).toList();
+    return {
+      'outstanding_debt': debtByContract.values
+          .fold<int>(0, (sum, value) => sum + (value > 0 ? value : 0)),
+      'series': series
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> _readSummaryInvoices(
+      String propertyId) async {
+    final records = <Map<String, dynamic>>[];
+    for (var offset = 0;; offset += 500) {
+      final rows = await _client
+          .from('invoices')
+          .select(
+              'id,contract_id,subtotal,paid_amount,status,rooms!inner(property_id)')
+          .eq('rooms.property_id', propertyId)
+          .order('id')
+          .range(offset, offset + 499);
+      records.addAll(
+          (rows as List).map((row) => Map<String, dynamic>.from(row as Map)));
+      if (rows.length < 500) return records;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _readSummaryPayments(
+      String propertyId, String start, String end) async {
+    final records = <Map<String, dynamic>>[];
+    for (var offset = 0;; offset += 500) {
+      final rows = await _client
+          .from('payments')
+          .select('id,amount,paid_at,invoices!inner(rooms!inner(property_id))')
+          .eq('invoices.rooms.property_id', propertyId)
+          .eq('kind', 'invoice')
+          .gte('paid_at', start)
+          .lt('paid_at', end)
+          .order('id')
+          .range(offset, offset + 499);
+      records.addAll(
+          (rows as List).map((row) => Map<String, dynamic>.from(row as Map)));
+      if (rows.length < 500) return records;
+    }
+  }
+
+  /// Tạo hóa đơn cho TẤT CẢ phòng đang có hợp đồng hiệu lực
+  /// của [property] có thời gian ở giao với kỳ
+  /// [periodMonth]. Mỗi phòng xử lý độc lập — lỗi/thiếu dữ liệu ở một
+  /// phòng không chặn các phòng còn lại; kết quả từng phòng được trả
+  /// về để hiển thị báo cáo cho chủ nhà.
+  Future<List<InvoiceGenerationResult>> generateInvoicesForPeriod({
+    required Property property,
+    required DateTime periodMonth,
+  }) async {
+    final period = DateTime(periodMonth.year, periodMonth.month, 1);
+    final monthEnd = DateTime(period.year, period.month + 1, 0);
+    final rows = await _client
+        .from('contracts')
+        .select('id, status, ended_at, rooms!inner(code, property_id)')
+        .eq('rooms.property_id', property.id)
+        .lte('start_date', _dateOnly(monthEnd));
+    final results = <InvoiceGenerationResult>[];
+    for (final row in rows as List) {
+      final contract = row as Map<String, dynamic>;
+      final ended = contract['ended_at'] as String?;
+      if (contract['status'] == 'ended' &&
+          (ended == null || DateTime.parse(ended).isBefore(period))) {
+        continue;
+      }
+      final code =
+          (contract['rooms'] as Map<String, dynamic>)['code'] as String;
+      try {
+        final result =
+            await _client.rpc('generate_invoice_for_period', params: {
+          'p_contract_id': contract['id'],
+          'p_period': _dateOnly(period),
+        }) as Map<String, dynamic>;
+        results.add(InvoiceGenerationResult(
+            roomCode: code,
+            success: true,
+            message: result['already_exists'] == true
+                ? 'Đã có hóa đơn đầy đủ cho phòng này trong kỳ; không tạo trùng.'
+                : 'Đã phát hành hóa đơn đầy đủ.'));
+      } on PostgrestException catch (error) {
+        results.add(InvoiceGenerationResult(
+            roomCode: code,
+            success: false,
+            message: error.code == 'PGRST202'
+                ? 'Chưa thể tạo hóa đơn lúc này. Vui lòng thử lại hoặc liên hệ hỗ trợ.'
+                : userErrorMessage(error)));
+      } catch (_) {
+        results.add(InvoiceGenerationResult(
+            roomCode: code,
+            success: false,
+            message:
+                'Chưa xác nhận được kết quả. Kiểm tra mạng rồi thử lại; hệ thống không tạo trùng hóa đơn.'));
+      }
+    }
+    if (results.isEmpty) {
+      return const [
+        InvoiceGenerationResult(
+            roomCode: '-',
+            success: false,
+            message: 'Không có hợp đồng phù hợp trong kỳ này.')
+      ];
+    }
+    return results;
+  }
+
+  static String _dateOnly(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  static int _asInt(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.parse(value);
+    return 0;
+  }
+}

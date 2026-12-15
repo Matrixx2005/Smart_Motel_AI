@@ -1,0 +1,185 @@
+<style>
+#motion-concepts .demo { --accent:#7660dc; --speed:1; font-family:Inter,Roboto,sans-serif; position:relative; min-height:620px; overflow:hidden; border-radius:20px; color:#edf0ff; background:#090e20; isolation:isolate; }
+#motion-concepts .demo * { box-sizing:border-box; }
+#motion-concepts .demo header { position:relative; z-index:3; display:flex; align-items:center; flex-wrap:wrap; gap:14px; padding:24px 28px; padding-right:105px; }
+#motion-concepts .brand { display:flex; gap:10px; align-items:center; font-size:18px; font-weight:600; margin-right:auto; }
+#motion-concepts .demo button { border:1px solid #ffffff35; color:inherit; background:#ffffff0c; border-radius:10px; padding:11px 16px; font:inherit; font-size:13px; transition:transform .2s,background .2s,box-shadow .2s; }
+#motion-concepts .demo button:hover { background:#ffffff1c; transform:translateY(-2px); }
+#motion-concepts .demo button:active { transform:scale(.97); }
+#motion-concepts .demo button:disabled { opacity:.65; }
+#motion-concepts h2 { font-size:34px; line-height:1.15; letter-spacing:-1px; font-weight:600; margin:0; }
+#motion-concepts p { margin:12px 0 0; font-size:14px; line-height:1.7; color:#b0bbd5; }
+#motion-concepts .aurora-wash { position:absolute; inset:-20%; background:radial-gradient(ellipse at 25% 30%,#7561eb65,transparent 48%),radial-gradient(ellipse at 75% 70%,#29b1bf38,transparent 48%); filter:blur(35px); animation:aurora-shift calc(9s / var(--speed)) ease-in-out infinite alternate; animation-play-state:paused; z-index:-1; }
+#motion-concepts .aurora-layout { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:30px; padding:20px 40px 44px; min-height:440px; }
+#motion-concepts .orb-space { height:270px; perspective:750px; display:grid; place-items:center; }
+#motion-concepts .orb { width:220px; height:220px; position:relative; transform-style:preserve-3d; animation:orb-turn calc(14s / var(--speed)) linear infinite; animation-play-state:paused; }
+#motion-concepts .orb-core { position:absolute; inset:24px; border-radius:46% 54% 62% 38% / 40% 42% 58% 60%; background:radial-gradient(circle at 28% 20%,#e3fcff,#62ced7 18%,var(--accent) 50%,#242b78 76%); box-shadow:inset -15px -20px 28px #0b12388a,inset 7px 8px 18px #ffffff66,0 0 70px #7c69ee45; animation:orb-morph calc(6s / var(--speed)) ease-in-out infinite alternate; animation-play-state:paused; }
+#motion-concepts .orbit { position:absolute; inset:-12px; border:1px solid #a5f3ff90; border-radius:50%; transform:rotateX(68deg) rotateZ(-25deg); }
+#motion-concepts .orbit:nth-child(3) { transform:rotateY(65deg) rotateZ(30deg); border-color:#ad9aff90; }
+#motion-concepts .orbit::after { content:''; position:absolute; width:9px; height:9px; background:#b4f8ff; border-radius:50%; left:22%; top:4%; box-shadow:0 0 18px #62e9ff; }
+#motion-concepts .glass-mini { background:#f4f5ff; color:#25304e; border:1px solid #ffffff88; padding:28px; border-radius:22px; box-shadow:0 20px 55px #03071260; }
+#motion-concepts .glass-mini h3 { margin:0 0 22px; font-size:21px; font-weight:600; }
+#motion-concepts .glass-mini label { display:block; font-size:13px; margin-top:14px; }
+#motion-concepts .glass-mini input { width:100%; margin-top:8px; padding:12px; border-radius:10px; border:1px solid #d8dceb; background:#fff; color:#25304e; font:inherit; font-size:16px; transition:box-shadow .2s,border-color .2s; }
+#motion-concepts .glass-mini input:focus { border-color:var(--accent); box-shadow:0 0 0 4px #917bff20; }
+#motion-concepts .glass-mini .action { background:var(--accent); color:#fff; width:100%; margin-top:22px; }
+#motion-concepts .running .aurora-wash,#motion-concepts .running .orb,#motion-concepts .running .orb-core { animation-play-state:running; }
+#motion-concepts .network canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-1; }
+#motion-concepts .network { --accent:#79e0ed; background:radial-gradient(ellipse at 50% 65%,#142a46,#080f1e 80%); }
+#motion-concepts .network-content { position:relative; text-align:center; padding:82px 24px 62px; max-width:570px; margin:auto; }
+#motion-concepts .network h2 { font-size:42px; }
+#motion-concepts .network .action { margin-top:28px; background:var(--accent); color:#102a33; border:0; box-shadow:0 0 35px #58ced122; }
+#motion-concepts .status { min-height:24px; margin-top:18px; font-size:12px; color:#a4d9e4; }
+#motion-concepts .dashboard { background:light-dark(#f3f6fa,#161e2e); color:light-dark(#24304a,#eff2ff); --surface:light-dark(#ffffff,#222d40); --edge:light-dark(#dfe6f1,#3b485f); }
+#motion-concepts .dashboard header { border-bottom:1px solid var(--edge); }
+#motion-concepts .dashboard button { border-color:var(--edge); background:var(--surface); }
+#motion-concepts .dashboard button:hover { background:light-dark(#edf0fb,#334058); }
+#motion-concepts .dash-content { padding:30px; }
+#motion-concepts .dashboard h2 { font-size:27px; }
+#motion-concepts .dashboard p { color:light-dark(#68758c,#b9c4da); }
+#motion-concepts .room-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:26px; perspective:900px; }
+#motion-concepts .dashboard .room { display:block; text-align:left; border-radius:18px; padding:22px; background:var(--surface); box-shadow:0 6px 18px #13204705; min-width:0; transition:transform .25s,box-shadow .25s,border-color .25s; transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)); }
+#motion-concepts .dashboard .room:hover { box-shadow:0 16px 30px #413a7c20; border-color:var(--accent); }
+#motion-concepts .room strong { display:block; font-size:22px; margin-bottom:18px; font-weight:600; }
+#motion-concepts .room span { display:block; font-size:13px; margin-top:9px; }
+#motion-concepts .room .tag { color:light-dark(#09765c,#76dcbb); }
+#motion-concepts .room .waiting { color:light-dark(#9a680d,#edc375); }
+#motion-concepts .details { display:grid; grid-template-rows:0fr; opacity:0; transform:translateY(10px); transition:grid-template-rows .35s,opacity .25s,transform .35s; }
+#motion-concepts .details.open { grid-template-rows:1fr; opacity:1; transform:translateY(0); }
+#motion-concepts .details-inner { overflow:hidden; }
+#motion-concepts .detail-body { padding:22px; margin-top:20px; border-left:3px solid var(--accent); background:var(--surface); border-radius:0 12px 12px 0; }
+#motion-concepts .detail-body strong { font-size:16px; font-weight:600; }
+@keyframes aurora-shift { to { transform:translate(8%,5%) rotate(12deg) scale(1.1); } }
+@keyframes orb-turn { to { transform:rotateY(360deg) rotateZ(12deg); } }
+@keyframes orb-morph { to { border-radius:65% 35% 35% 65% / 53% 60% 40% 47%; transform:rotate(30deg) scale(.94); } }
+@media(max-width:600px) { #motion-concepts .demo { min-height:850px; } #motion-concepts .demo header { padding:20px; padding-right:95px; } #motion-concepts .demo header button { padding:10px; } #motion-concepts .aurora-layout { grid-template-columns:1fr; padding:0 24px 32px; gap:20px; } #motion-concepts .orb-space { height:240px; } #motion-concepts h2 { font-size:28px; } #motion-concepts .network-content { padding-top:180px; } #motion-concepts .network h2 { font-size:34px; } #motion-concepts .room-grid { grid-template-columns:1fr; gap:10px; } #motion-concepts .dashboard .room { padding:16px; } #motion-concepts .room strong { margin-bottom:10px; } #motion-concepts .dash-content { padding:24px 20px; } }
+@media(prefers-reduced-motion:reduce) { #motion-concepts .demo * { animation:none!important; transition:none!important; } #motion-concepts .dashboard .room { transform:none!important; } }
+</style>
+<div id="motion-concepts" class="viz-carousel" aria-label="Mẫu hiệu ứng cho website nhà trọ" data-previous-label="Mẫu trước" data-next-label="Mẫu tiếp">
+  <section data-variant="Aurora 3D">
+    <div class="demo aurora" aria-label="Hiệu ứng Aurora 3D">
+      <div class="aurora-wash" aria-hidden="true"></div>
+      <header><div class="brand"><i data-lucide="building-2" aria-hidden="true"></i>Nhà Trọ</div><button class="cursor-interaction" data-play type="button" aria-pressed="false">Chạy hiệu ứng</button></header>
+      <div class="aurora-layout"><div><div class="orb-space" aria-hidden="true"><div class="orb"><div class="orb-core"></div><div class="orbit"></div><div class="orbit"></div></div></div><h2>Quản lý tinh gọn.<br>Kết nối mọi không gian.</h2></div><div class="glass-mini"><h3>Chào mừng trở lại</h3><label>Email<input type="email" placeholder="tenban@example.com" autocomplete="off"></label><label>Mật khẩu<input type="password" placeholder="Nhập mật khẩu" autocomplete="off"></label><button type="button" class="action cursor-interaction" data-demo-action>Thử phản hồi nút</button></div></div>
+    </div>
+  </section>
+  <section data-variant="Neural Flow" hidden>
+    <div class="demo network" aria-label="Hiệu ứng Neural Flow">
+      <canvas aria-hidden="true"></canvas>
+      <header><div class="brand"><i data-lucide="building-2" aria-hidden="true"></i>Nhà Trọ</div><button class="cursor-interaction" data-play type="button" aria-pressed="false">Chạy hiệu ứng</button></header>
+      <div class="network-content"><h2>Mọi kết nối.<br>Một không gian.</h2><p>Phòng trọ, hợp đồng và dòng tiền<br>trong cùng một nơi.</p><button type="button" class="action cursor-interaction" data-pulse>Thử sóng ánh sáng</button><div class="status" aria-live="polite"></div></div>
+    </div>
+  </section>
+  <section data-variant="Smart Motion" hidden>
+    <div class="demo dashboard" aria-label="Hiệu ứng Smart Motion">
+      <header><div class="brand"><i data-lucide="building-2" aria-hidden="true"></i>Nhà Trọ</div><button class="cursor-interaction" data-replay type="button">Thử chuyển cảnh</button></header>
+      <div class="dash-content"><h2>Phòng trọ</h2><p>Nhà trọ An Phú</p><div class="room-grid">
+        <button type="button" class="room cursor-interaction" data-room="P.101 · Minh Anh" aria-expanded="false"><strong>P.101</strong><span class="tag">Đang thuê</span><span>Minh Anh · 22 m²</span><span>2.700.000 đ / tháng</span></button>
+        <button type="button" class="room cursor-interaction" data-room="P.102 · Hoàng Nam" aria-expanded="false"><strong>P.102</strong><span class="waiting">Chờ thanh toán</span><span>Hoàng Nam · 25 m²</span><span>2.800.000 đ / tháng</span></button>
+        <button type="button" class="room cursor-interaction" data-room="P.103 · Còn trống" aria-expanded="false"><strong>P.103</strong><span class="tag">Còn trống</span><span>Chưa có khách · 20 m²</span><span>2.600.000 đ / tháng</span></button>
+      </div><div class="details" aria-live="polite" aria-hidden="true"><div class="details-inner"><div class="detail-body"><strong></strong><p></p></div></div></div></div>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('motion-concepts');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  root.querySelectorAll('.demo').forEach(demo => {
+    const state = { accent:getComputedStyle(demo).getPropertyValue('--accent').trim(),speed:1 };
+    if(globalThis.Tweak) {
+      const tweak = new Tweak({container:demo,onChange:() => {
+        demo.style.setProperty('--accent',state.accent);
+        demo.style.setProperty('--speed',state.speed);
+      }});
+      tweak.addColorPicker(state,'accent',{label:'Màu nhấn',reference:'--accent'});
+      if(demo.classList.contains('aurora')) tweak.addSlider(state,'speed',{label:'Tốc độ',min:.5,max:2,step:.1});
+    }
+    const play = demo.querySelector('[data-play]');
+    if(play) play.addEventListener('click',() => {
+      const playing = demo.classList.toggle('running');
+      play.setAttribute('aria-pressed',String(playing));
+      play.textContent = playing ? 'Dừng hiệu ứng' : 'Chạy hiệu ứng';
+    });
+  });
+  root.querySelector('[data-demo-action]').addEventListener('click',event => {
+    if(!reduced.matches) event.currentTarget.animate([{transform:'scale(.96)'},{transform:'scale(1)'}],{duration:250,easing:'ease-out'});
+  });
+  const dashboard = root.querySelector('.dashboard');
+  const rooms = [...dashboard.querySelectorAll('.room')];
+  const details = dashboard.querySelector('.details');
+  rooms.forEach(room => {
+    room.addEventListener('pointermove',event => {
+      if(reduced.matches || event.pointerType==='touch') return;
+      const rect = room.getBoundingClientRect();
+      room.style.setProperty('--rx',`${(0.5-(event.clientY-rect.top)/rect.height)*7}deg`);
+      room.style.setProperty('--ry',`${((event.clientX-rect.left)/rect.width-0.5)*7}deg`);
+    });
+    room.addEventListener('pointerleave',() => {room.style.setProperty('--rx','0deg');room.style.setProperty('--ry','0deg');});
+    room.addEventListener('click',() => {
+      const open = room.getAttribute('aria-expanded')!=='true';
+      rooms.forEach(item => item.setAttribute('aria-expanded','false'));
+      room.setAttribute('aria-expanded',String(open));
+      details.classList.toggle('open',open);
+      details.setAttribute('aria-hidden',String(!open));
+      details.querySelector('strong').textContent = room.dataset.room;
+      details.querySelector('p').textContent = [...room.querySelectorAll('span')].map(span => span.textContent).join(' · ');
+    });
+  });
+  dashboard.querySelector('[data-replay]').addEventListener('click',() => {
+    if(reduced.matches) return;
+    rooms.forEach((room,index) => room.animate([
+      {opacity:0,transform:'translateY(24px) scale(.97)'},
+      {opacity:1,transform:'translateY(0) scale(1)'}
+    ],{duration:500,delay:index*85,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'}));
+  });
+  const network = root.querySelector('.network');
+  const canvas = network.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const pointer = {x:-1,y:-1};
+  let width=1,height=1,frame=0,last=0,pulseStart=-10000;
+  const nodes=Array.from({length:65},(_,i) => ({x:((i*37)%101)/101,y:((i*61+13)%103)/103,phase:i*1.7}));
+  function draw(now) {
+    ctx.clearRect(0,0,width,height);
+    const t=frame*.006;
+    const points=nodes.map(node => ({x:(node.x+Math.sin(t+node.phase)*.026)*width,y:(node.y+Math.cos(t*.8+node.phase)*.035)*height}));
+    points.forEach((p,i) => {
+      points.slice(i+1).forEach(q => {
+        const distance=Math.hypot(p.x-q.x,p.y-q.y);
+        if(distance>115) return;
+        ctx.strokeStyle=`rgba(110,204,230,${.23*(1-distance/115)})`;
+        ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+      });
+      const near=pointer.x>=0 && Math.hypot(p.x-pointer.x,p.y-pointer.y)<120;
+      ctx.fillStyle=near?'#c1f9ff':'#75b9d2';
+      ctx.beginPath();ctx.arc(p.x,p.y,near?3:1.8,0,Math.PI*2);ctx.fill();
+    });
+    const age=now-pulseStart;
+    if(age>=0 && age<1400 && !reduced.matches) {
+      ctx.strokeStyle=`rgba(140,244,255,${(1-age/1400)*.65})`;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(width/2,height*.57,age*.38,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;
+    }
+  }
+  const observer=new ResizeObserver(() => {
+    width=network.clientWidth;height=network.clientHeight;
+    if(!width || !height) return;
+    const ratio=Math.min(window.devicePixelRatio||1,2);
+    canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);draw(performance.now());
+  });
+  observer.observe(network);
+  network.addEventListener('pointermove',event => {const rect=network.getBoundingClientRect();pointer.x=event.clientX-rect.left;pointer.y=event.clientY-rect.top;});
+  network.addEventListener('pointerleave',() => {pointer.x=-1;pointer.y=-1;});
+  network.querySelector('[data-pulse]').addEventListener('click',() => {
+    pulseStart=performance.now();
+    network.querySelector('.status').textContent=reduced.matches?'Đang bật chế độ giảm chuyển động':'Sóng ánh sáng đang lan tỏa';
+  });
+  function tick(now) {
+    if(network.getClientRects().length && !document.hidden && now-last>32) {
+      if(network.classList.contains('running') && !reduced.matches) frame++;
+      draw(now);last=now;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>

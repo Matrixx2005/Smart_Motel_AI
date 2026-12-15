@@ -1,0 +1,430 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Geist:wght@400;500;600;700&display=swap">
+<style>
+#workspace-concepts .workspace { --accent:#9a88ff; --accent-ink:#18132c; --bg:#0c1120; --surface:#141d30; --raised:#1b2840; --ink:#edf2ff; --muted:#a3b0c8; --edge:#2a3850; --soft:#24223f; --success:#76debc; --warning:#f1c479; --radius:16px; background:var(--bg); color:var(--ink); font-family:Geist,Arial,sans-serif; min-height:1030px; border-radius:20px; overflow:hidden; position:relative; color-scheme:dark; isolation:isolate; }
+#workspace-concepts .workspace * { box-sizing:border-box; }
+#workspace-concepts .workspace button,#workspace-concepts .workspace input,#workspace-concepts .workspace select { font:inherit; font-size:12px; }
+#workspace-concepts .workspace button { display:inline-flex; justify-content:center; align-items:center; gap:7px; color:var(--ink); background:var(--surface); border:1px solid var(--edge); border-radius:10px; padding:10px 13px; min-height:38px; transition:background .18s,transform .18s,box-shadow .18s,border-color .18s; }
+#workspace-concepts .workspace button:hover { background:var(--raised); border-color:var(--accent); }
+#workspace-concepts .workspace button:active { transform:scale(.97); }
+#workspace-concepts .workspace button:disabled { opacity:.5; }
+#workspace-concepts .workspace button:focus-visible,#workspace-concepts .workspace input:focus-visible,#workspace-concepts .workspace select:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+#workspace-concepts .workspace button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; font-weight:600; box-shadow:0 5px 20px color-mix(in srgb,var(--accent) 15%,transparent); }
+#workspace-concepts .workspace button.primary:hover { transform:translateY(-2px); box-shadow:0 9px 25px color-mix(in srgb,var(--accent) 25%,transparent); }
+#workspace-concepts .workspace svg { width:17px; height:17px; flex-shrink:0; stroke-width:1.7; }
+#workspace-concepts .app-layout { display:grid; grid-template-columns:196px minmax(0,1fr); min-height:1030px; }
+#workspace-concepts aside { padding:22px 12px; background:var(--surface); border-right:1px solid var(--edge); display:flex; flex-direction:column; }
+#workspace-concepts .brand { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:600; letter-spacing:-.8px; padding:0 10px 24px; }
+#workspace-concepts .brand svg { color:var(--accent); width:25px; height:25px; }
+#workspace-concepts .group-label { color:var(--muted); font-size:10px; letter-spacing:1px; margin:21px 12px 9px; text-transform:uppercase; }
+#workspace-concepts nav { display:flex; flex-direction:column; gap:4px; }
+#workspace-concepts nav .nav-button { width:100%; justify-content:flex-start; border:0; border-radius:10px; padding:11px 12px; gap:10px; text-align:left; background:transparent; color:var(--muted); line-height:1.5; }
+#workspace-concepts nav .nav-button:hover { color:var(--ink); background:var(--raised); }
+#workspace-concepts nav .nav-button[aria-current="page"] { color:var(--accent); background:var(--soft); box-shadow:inset 3px 0 0 var(--accent); }
+#workspace-concepts .account { display:flex; align-items:center; gap:9px; margin-top:auto; padding:28px 10px 0; color:var(--muted); font-size:11px; }
+#workspace-concepts .avatar { background:var(--soft); color:var(--accent); width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:600; flex-shrink:0; }
+#workspace-concepts .main-area { min-width:0; }
+#workspace-concepts .topbar { display:flex; align-items:center; gap:12px; padding:16px 22px; padding-right:104px; border-bottom:1px solid var(--edge); background:var(--surface); min-height:68px; flex-wrap:wrap; }
+#workspace-concepts .property { font-weight:500; font-size:12px; display:flex; gap:7px; align-items:center; margin-right:auto; }
+#workspace-concepts .search-wrap { position:relative; max-width:230px; flex:1; min-width:100px; }
+#workspace-concepts input,#workspace-concepts select { color:var(--ink); background:var(--bg); padding:10px 12px; border:1px solid var(--edge); border-radius:9px; min-width:0; }
+#workspace-concepts .search-wrap input { width:100%; }
+#workspace-concepts .search-results { position:absolute; top:46px; left:0; right:0; z-index:9; background:var(--surface); border:1px solid var(--edge); border-radius:12px; padding:7px; box-shadow:0 16px 35px #0004; }
+#workspace-concepts .search-results button { width:100%; justify-content:flex-start; border:0; }
+#workspace-concepts .search-results p { padding:8px; }
+#workspace-concepts main { padding:26px 24px; }
+#workspace-concepts .page-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:24px; }
+#workspace-concepts h2 { font-size:26px; letter-spacing:-1px; font-weight:600; line-height:1.25; margin:0; }
+#workspace-concepts .nova h2,#workspace-concepts .nova .metric strong { font-family:'Bricolage Grotesque',Geist,sans-serif; }
+#workspace-concepts h3 { font-size:14px; font-weight:600; margin:0; }
+#workspace-concepts p { font-size:12px; color:var(--muted); line-height:1.7; margin:5px 0 0; }
+#workspace-concepts .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:22px; }
+#workspace-concepts .metric { padding:18px; background:var(--surface); border:1px solid var(--edge); border-radius:var(--radius); }
+#workspace-concepts .metric-label { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:11px; }
+#workspace-concepts .metric strong { display:block; font-size:26px; letter-spacing:-1px; font-weight:600; font-variant-numeric:tabular-nums; margin:12px 0 5px; }
+#workspace-concepts .metric small { color:var(--muted); font-size:11px; }
+#workspace-concepts .metric:first-child { background:linear-gradient(130deg,var(--soft),var(--surface)); }
+#workspace-concepts .spatial-layout { display:grid; grid-template-columns:minmax(0,1fr) 180px; gap:16px; margin-bottom:22px; }
+#workspace-concepts .scene-panel { background:radial-gradient(ellipse at 50% 50%,var(--soft),var(--surface) 75%); border:1px solid var(--edge); border-radius:var(--radius); padding:18px; min-width:0; }
+#workspace-concepts .panel-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+#workspace-concepts .scene { position:relative; height:270px; }
+#workspace-concepts canvas { display:block; width:100%; height:100%; touch-action:pan-y; cursor:grab; }
+#workspace-concepts canvas:active { cursor:grabbing; }
+#workspace-concepts .scene-controls { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+#workspace-concepts .scene-controls button { padding:7px 9px; min-height:32px; }
+#workspace-concepts .scene-controls select { padding:7px; font-size:11px; }
+#workspace-concepts .scene-hint { font-size:11px; color:var(--muted); }
+#workspace-concepts .legend { display:flex; gap:12px; flex-wrap:wrap; margin:10px 0 12px; font-size:10px; color:var(--muted); }
+#workspace-concepts .legend span { display:flex; gap:5px; align-items:center; }
+#workspace-concepts .legend b { display:block; width:7px; height:7px; background:var(--success); border-radius:2px; }
+#workspace-concepts .legend span:nth-child(2) b { background:var(--warning); }
+#workspace-concepts .legend span:nth-child(3) b { background:var(--muted); }
+#workspace-concepts .room-inspector { padding:20px 18px; background:var(--surface); border:1px solid var(--edge); border-radius:var(--radius); }
+#workspace-concepts .room-inspector h3 { font-size:23px; margin:16px 0 12px; }
+#workspace-concepts .room-inspector .eyebrow { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+#workspace-concepts .room-inspector .room-amount { font-size:18px; font-weight:600; margin:20px 0; }
+#workspace-concepts .room-inspector button { width:100%; margin-top:15px; }
+#workspace-concepts .badge { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; border-radius:7px; font-size:10px; color:var(--success); background:color-mix(in srgb,var(--success) 10%,transparent); white-space:nowrap; }
+#workspace-concepts .badge.warn { color:var(--warning); background:color-mix(in srgb,var(--warning) 10%,transparent); }
+#workspace-concepts .badge.neutral { color:var(--muted); background:var(--raised); }
+#workspace-concepts .section-heading { display:flex; align-items:center; gap:12px; justify-content:space-between; margin:24px 0 14px; }
+#workspace-concepts .table-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+#workspace-concepts .table-toolbar input { flex:1; min-width:120px; }
+#workspace-concepts .table-toolbar button[aria-pressed="true"] { background:var(--soft); border-color:var(--accent); color:var(--accent); }
+#workspace-concepts .table-wrap { overflow-x:auto; border:1px solid var(--edge); border-radius:var(--radius); background:var(--surface); }
+#workspace-concepts table { width:100%; border-collapse:collapse; font-size:11px; }
+#workspace-concepts th { padding:13px 12px; text-align:left; font-weight:500; color:var(--muted); background:var(--raised); white-space:nowrap; }
+#workspace-concepts td { padding:15px 12px; border-top:1px solid var(--edge); white-space:nowrap; }
+#workspace-concepts tbody tr { transition:background .15s; }
+#workspace-concepts tbody tr:hover { background:var(--raised); }
+#workspace-concepts td:last-child { text-align:right; }
+#workspace-concepts td button { padding:6px 8px!important; min-height:30px!important; font-size:11px!important; }
+#workspace-concepts .table-meta { display:flex; justify-content:space-between; gap:12px; color:var(--muted); font-size:10px; margin-top:12px; }
+#workspace-concepts .board { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
+#workspace-concepts .board-column { background:var(--surface); border:1px solid var(--edge); border-radius:var(--radius); padding:16px; min-width:0; }
+#workspace-concepts .ticket { display:block!important; text-align:left; width:100%; padding:16px!important; margin-top:13px; background:var(--bg)!important; }
+#workspace-concepts .ticket strong { display:block; font-size:12px; font-weight:500; margin-bottom:10px; line-height:1.5; }
+#workspace-concepts .ticket span { display:block; margin-top:10px; font-size:11px; color:var(--muted); }
+#workspace-concepts .overlay { position:absolute; inset:0; background:#02061388; z-index:20; display:flex; align-items:flex-start; justify-content:flex-end; padding:18px; }
+#workspace-concepts .overlay[hidden] { display:none; }
+#workspace-concepts .drawer { width:min(380px,100%); background:var(--surface); border:1px solid var(--edge); border-radius:20px; padding:26px; box-shadow:-20px 0 90px #0005; }
+#workspace-concepts .drawer .close { margin-left:auto; display:flex; margin-bottom:24px; }
+#workspace-concepts .drawer dl { font-size:12px; margin:20px 0; }
+#workspace-concepts .drawer dt { color:var(--muted); margin:16px 0 6px; }
+#workspace-concepts .drawer dd { margin:0; overflow-wrap:anywhere; line-height:1.5; }
+#workspace-concepts .drawer label { display:block; font-size:12px; color:var(--muted); margin:18px 0; }
+#workspace-concepts .drawer input { display:block; width:100%; margin-top:8px; }
+#workspace-concepts .drawer .primary { width:100%; }
+#workspace-concepts .notice { min-height:20px; color:var(--success); margin-top:12px; font-size:11px; }
+#workspace-concepts .workspace.pearl { color-scheme:light; --accent:#376d5c; --accent-ink:#fff; --bg:#f4f7f5; --surface:#fff; --raised:#edf2ee; --ink:#243d33; --muted:#66786e; --edge:#e1e9e3; --soft:#e4f0e9; --success:#18714f; --warning:#95600c; --radius:14px; }
+#workspace-concepts .pearl aside { background:#153c31; --muted:#adc5b8; --ink:#f1f8f3; --accent:#bae5cb; --raised:#224d3e; --soft:#275443; --edge:#355e4e; }
+#workspace-concepts .pearl .metrics { gap:0; background:var(--surface); border:1px solid var(--edge); border-radius:14px; }
+#workspace-concepts .pearl .metric { border:0; border-radius:0; background:transparent; }
+#workspace-concepts .pearl .metric + .metric { border-left:1px solid var(--edge); }
+#workspace-concepts .pearl .spatial-layout { grid-template-columns:180px minmax(0,1fr); }
+#workspace-concepts .pearl .room-inspector { grid-column:1; grid-row:1; }
+#workspace-concepts .pearl .scene-panel { grid-column:2; grid-row:1; }
+#workspace-concepts .pearl main { padding:30px; }
+#workspace-concepts .pearl .primary { box-shadow:none!important; }
+#workspace-concepts .pearl td { padding-top:18px; padding-bottom:18px; }
+#workspace-concepts .workspace.orbit { color-scheme:dark; --accent:#8ee0d1; --accent-ink:#112e2d; --bg:#142428; --surface:#1a3033; --raised:#254044; --ink:#eef4e9; --muted:#a5bdbb; --edge:#355154; --soft:#254d4d; --success:#9ae3c2; --warning:#efcb8c; --radius:20px; font-family:'DM Sans',Arial,sans-serif; }
+#workspace-concepts .orbit .app-layout { display:block; }
+#workspace-concepts .orbit aside { border:0; border-bottom:1px solid var(--edge); padding:18px 24px; }
+#workspace-concepts .orbit .brand { padding:0 0 16px; }
+#workspace-concepts .orbit nav { flex-direction:row; flex-wrap:wrap; gap:6px; }
+#workspace-concepts .orbit nav .nav-button { width:auto; font-size:11px; padding:8px 10px; min-height:34px; }
+#workspace-concepts .orbit nav .nav-button[aria-current="page"] { box-shadow:none; background:var(--accent); color:var(--accent-ink); }
+#workspace-concepts .orbit .group-label,#workspace-concepts .orbit .account { display:none; }
+#workspace-concepts .orbit .topbar { background:var(--bg); }
+#workspace-concepts .orbit .spatial-layout { grid-template-columns:minmax(0,1fr) 210px; }
+#workspace-concepts .orbit .scene { height:300px; }
+#workspace-concepts .orbit .metric { border:0; background:var(--surface); }
+#workspace-concepts .orbit button { border-radius:999px; }
+#workspace-concepts .mobile-menu { display:none!important; }
+@media(max-width:780px) { #workspace-concepts .app-layout { grid-template-columns:166px minmax(0,1fr); } #workspace-concepts nav .nav-button { padding:10px 8px; font-size:11px; gap:7px; } #workspace-concepts .brand { font-size:18px; } #workspace-concepts main,#workspace-concepts .pearl main { padding:20px 16px; } #workspace-concepts .spatial-layout,#workspace-concepts .pearl .spatial-layout,#workspace-concepts .orbit .spatial-layout { grid-template-columns:1fr; } #workspace-concepts .pearl .scene-panel,#workspace-concepts .pearl .room-inspector { grid-column:auto; grid-row:auto; } #workspace-concepts .room-inspector { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:10px; } #workspace-concepts .room-inspector h3 { margin:0; } #workspace-concepts .room-inspector .room-amount { margin:0; } #workspace-concepts .room-inspector button { margin-top:0; } #workspace-concepts .metrics { gap:8px; } #workspace-concepts .metric { padding:13px; } #workspace-concepts .metric strong { font-size:23px; } #workspace-concepts .workspace,#workspace-concepts .app-layout { min-height:1260px; } }
+@media(max-width:540px) { #workspace-concepts .app-layout { display:block; } #workspace-concepts aside { display:none; } #workspace-concepts .workspace.menu-open aside { display:flex; } #workspace-concepts .workspace.menu-open .group-label { margin-top:10px; } #workspace-concepts .workspace.menu-open nav { display:grid; grid-template-columns:1fr 1fr; } #workspace-concepts .mobile-menu { display:inline-flex!important; } #workspace-concepts .orbit aside { display:block; padding:16px; } #workspace-concepts .orbit nav { display:none; } #workspace-concepts .orbit.menu-open nav { display:grid; } #workspace-concepts .orbit .brand { padding:0; } #workspace-concepts .topbar { padding:14px; padding-right:100px; gap:9px; } #workspace-concepts .search-wrap { max-width:none; flex-basis:100%; } #workspace-concepts .topbar .avatar { display:none; } #workspace-concepts .metrics { grid-template-columns:1fr; gap:8px; } #workspace-concepts .pearl .metrics { display:block; } #workspace-concepts .pearl .metric + .metric { border-left:0; border-top:1px solid var(--edge); } #workspace-concepts .metric { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:6px; } #workspace-concepts .metric strong { margin:0; text-align:right; } #workspace-concepts .metric small { grid-column:1 / -1; } #workspace-concepts .scene-panel { padding:13px; } #workspace-concepts .scene,#workspace-concepts .orbit .scene { height:250px; } #workspace-concepts .board { grid-template-columns:1fr; } #workspace-concepts .workspace,#workspace-concepts .app-layout { min-height:1480px; } #workspace-concepts .workspace input,#workspace-concepts .workspace select { font-size:16px; } #workspace-concepts .workspace button { min-height:44px; } #workspace-concepts .scene-controls select { font-size:14px; } #workspace-concepts .room-inspector { padding:16px; } }
+@media(prefers-reduced-motion:reduce) { #workspace-concepts .workspace * { animation:none!important; transition:none!important; } }
+</style>
+<div id="workspace-concepts" class="viz-carousel" aria-label="Ba bộ giao diện hoàn chỉnh sau đăng nhập" data-previous-label="Mẫu trước" data-next-label="Mẫu tiếp">
+  <section data-variant="NOVA · Spatial AI"><div class="workspace nova" aria-label="NOVA Spatial AI"></div></section>
+  <section data-variant="PEARL · Clarity" hidden><div class="workspace pearl" aria-label="PEARL Clarity"></div></section>
+  <section data-variant="ORBIT · Property Studio" hidden><div class="workspace orbit" aria-label="ORBIT Property Studio"></div></section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('workspace-concepts');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const escape = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+  const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+  const button = (label, attributes = '', className = '') => `<button type="button" class="cursor-interaction ${className}" ${attributes}>${label}</button>`;
+  const pages = [
+    {id:'dashboard',name:'Tổng quan',icon:'layout-dashboard',group:'Không gian',description:'Tình hình nhà trọ trong tháng 11, 2026.'},
+    {id:'rooms',name:'Phòng trọ',icon:'door-open',group:'Vận hành',description:'Chọn phòng trên mô hình hoặc tìm trong danh sách.',action:'Thêm phòng',columns:['Phòng','Người thuê','Giá thuê','Trạng thái'],rows:[['P.101','Minh Anh','2.700.000 đ','Đang thuê'],['P.102','Hoàng Nam','2.800.000 đ','Chờ thanh toán'],['P.103','Chưa có khách','2.600.000 đ','Còn trống'],['P.201','Thu Hà','2.700.000 đ','Đang thuê']]},
+    {id:'tenants',name:'Người thuê & hợp đồng',icon:'users',group:'Vận hành',description:'Thông tin người ở và thời hạn hợp đồng.',action:'Thêm người thuê',columns:['Người thuê','Phòng','Hết hạn','Trạng thái'],rows:[['Minh Anh','P.101','30/06/2027','Còn hiệu lực'],['Hoàng Nam','P.102','30/11/2026','Sắp hết hạn'],['Thu Hà','P.201','31/08/2027','Còn hiệu lực']]},
+    {id:'services',name:'Dịch vụ',icon:'layers',group:'Vận hành',description:'Đơn giá dịch vụ áp dụng tại nhà trọ.',action:'Thêm dịch vụ',columns:['Dịch vụ','Đơn vị','Đơn giá','Áp dụng'],rows:[['Điện','kWh','3.500 đ','Theo chỉ số'],['Nước','m³','18.000 đ','Theo chỉ số'],['Internet','phòng / tháng','100.000 đ','Cố định']]},
+    {id:'maintenance',name:'Bảo trì',icon:'wrench',group:'Vận hành',description:'Công việc sửa chữa, người phụ trách và tiến độ.',action:'Tạo công việc',columns:['Công việc','Phòng','Phụ trách','Trạng thái'],rows:[['Thay vòi nước','P.102','Anh Tuấn','Mới tiếp nhận'],['Kiểm tra điều hòa','P.201','Anh Tuấn','Đang xử lý'],['Thay bóng đèn','P.101','Anh Tuấn','Đã hoàn tất']]},
+    {id:'requests',name:'Yêu cầu người thuê',icon:'messages-square',group:'Vận hành',description:'Tiếp nhận và phản hồi yêu cầu từ người thuê.',action:'Tạo yêu cầu',columns:['Nội dung','Người gửi','Thời gian','Trạng thái'],rows:[['Vòi nước bị rò','Hoàng Nam','Hôm nay','Mới tiếp nhận'],['Cần kiểm tra wifi','Minh Anh','Hôm qua','Đang xử lý'],['Đăng ký thêm xe','Thu Hà','11/11/2026','Đã hoàn tất']]},
+    {id:'billing',name:'Điện nước & hóa đơn',icon:'receipt',group:'Tài chính',description:'Ghi chỉ số, lập hóa đơn và theo dõi công nợ.',action:'Tạo hóa đơn',columns:['Hóa đơn','Phòng','Tổng tiền','Trạng thái'],rows:[['HD-1101','P.101','3.120.000 đ','Đã thanh toán'],['HD-1102','P.102','3.280.000 đ','Chờ thanh toán'],['HD-1201','P.201','3.050.000 đ','Đã thanh toán'],['HD-1202','P.202','3.150.000 đ','Chờ thanh toán']]},
+    {id:'expenses',name:'Chi phí',icon:'wallet-cards',group:'Tài chính',description:'Các khoản chi và chứng từ của nhà trọ.',action:'Ghi khoản chi',columns:['Khoản chi','Nhóm','Số tiền','Ngày'],rows:[['Sửa máy bơm','Bảo trì','850.000 đ','12/11/2026'],['Vệ sinh khu chung','Vận hành','600.000 đ','10/11/2026'],['Đèn hành lang','Vật tư','180.000 đ','09/11/2026']]},
+    {id:'ledger',name:'Sổ quỹ',icon:'landmark',group:'Tài chính',description:'Dòng tiền thu chi theo từng giao dịch.',action:'Ghi giao dịch',columns:['Giao dịch','Loại','Số tiền','Ngày'],rows:[['Thanh toán P.101','Thu','3.120.000 đ','13/11/2026'],['Sửa máy bơm','Chi','850.000 đ','12/11/2026'],['Thanh toán P.201','Thu','3.050.000 đ','12/11/2026']]},
+    {id:'reports',name:'Báo cáo',icon:'chart-no-axes-combined',group:'Tài chính',description:'Doanh thu, chi phí và hiệu quả vận hành.',columns:['Kỳ','Doanh thu','Chi phí','Chênh lệch'],rows:[['Tháng 11/2026','48.600.000 đ','8.200.000 đ','40.400.000 đ'],['Tháng 10/2026','46.800.000 đ','7.600.000 đ','39.200.000 đ'],['Tháng 09/2026','45.400.000 đ','9.100.000 đ','36.300.000 đ']]},
+    {id:'properties',name:'Nhà trọ',icon:'building-2',group:'Quản trị',description:'Không gian và thông tin các nhà trọ của bạn.',action:'Thêm nhà trọ',columns:['Nhà trọ','Địa chỉ','Số phòng','Đang thuê'],rows:[['An Phú','Thủ Đức, TP.HCM','24','20'],['Bình An','Dĩ An, Bình Dương','18','15']]},
+    {id:'members',name:'Nhân viên',icon:'user-round-cog',group:'Quản trị',description:'Thành viên và quyền truy cập nhà trọ.',action:'Thêm nhân viên',columns:['Thành viên','Email','Vai trò','Trạng thái'],rows:[['Nguyễn An','an@example.com','Chủ nhà trọ','Đang hoạt động'],['Anh Tuấn','tuan@example.com','Nhân viên','Đang hoạt động'],['Mai Linh','linh@example.com','Kế toán','Đang hoạt động']]}
+  ];
+  const roomSamples = Array.from({length:12}, (_,index) => ({
+    name:`P.${index<6?1:2}0${index%6+1}`,
+    tenant:index%6===2?'Chưa có khách':['Minh Anh','Hoàng Nam','', 'Thu Hà','Đức Huy','Ngọc Linh'][index%6],
+    status:index%6===2?'Còn trống':index%6===1?'Chờ thanh toán':'Đang thuê',
+    amount:index%6===1?'2.800.000 đ':'2.700.000 đ',
+    floor:index<6?1:2,
+  }));
+  const badge = value => {
+    const warning = /Chờ|Sắp|Mới/.test(value);
+    const neutral = /trống|Đang xử lý/.test(value);
+    return `<span class="badge ${warning?'warn':neutral?'neutral':''}">${escape(value)}</span>`;
+  };
+  const refreshIcons = () => { if(globalThis.lucide) lucide.createIcons({attrs:{width:17,height:17,'stroke-width':1.7}}); };
+
+  root.querySelectorAll('.workspace').forEach((app,variantIndex) => {
+    const roomData = roomSamples.map(room => ({...room}));
+    const data = Object.fromEntries(pages.map(page => [page.id,{...page,rows:(page.rows||[]).map(row=>[...row])}]));
+    data.rooms.rows = roomData.map(room => [room.name,room.tenant,room.amount,room.status]);
+    const state = { page:'dashboard',selected:0,floor:'all',yaw:-.65,tilt:.6,zoom:1,filter:'',waiting:false };
+    let trigger = null;
+    let sceneObserver = null;
+    let sceneCleanup = null;
+    let drawScene = () => {};
+    const navigation = pages.map((page,index) => `${index===0 || pages[index-1].group!==page.group?`<div class="group-label">${page.group}</div>`:''}${button(`${icon(page.icon)}<span>${page.name}</span>`,`data-page="${page.id}"`, 'nav-button')}`).join('');
+    app.innerHTML = `<div class="app-layout"><aside><div class="brand">${icon('building-2')}Nhà Trọ<span style="font-size:10px;color:var(--muted);letter-spacing:0">${['NOVA','PEARL','ORBIT'][variantIndex]}</span></div><nav aria-label="Chức năng quản lý">${navigation}</nav><div class="account"><div class="avatar">AN</div><span>Nguyễn An<br>Chủ nhà trọ</span></div></aside><div class="main-area"><header class="topbar">${button(icon('menu'),'data-menu aria-label="Mở hoặc đóng menu" aria-expanded="false"','mobile-menu')}<div class="property">${icon('building-2')}An Phú</div><div class="search-wrap"><input aria-label="Tìm chức năng" placeholder="Tìm chức năng…"><div class="search-results" hidden></div></div><div class="avatar" aria-label="Tài khoản Nguyễn An">AN</div></header><main></main></div></div><div class="overlay" hidden><section class="drawer" role="dialog" aria-modal="true" aria-label="Chi tiết"></section></div>`;
+    const main = app.querySelector('main');
+    const overlay = app.querySelector('.overlay');
+    const drawer = app.querySelector('.drawer');
+    const search = app.querySelector('.search-wrap input');
+    const results = app.querySelector('.search-results');
+
+    function closeDrawer() {
+      overlay.hidden = true;
+      if(trigger && trigger.isConnected) trigger.focus();
+    }
+
+    function openDrawer(content,source) {
+      trigger = source || document.activeElement;
+      drawer.innerHTML = `${button(`${icon('x')}Đóng`,'data-close','close')}${content}`;
+      overlay.hidden = false;
+      drawer.querySelector('[data-close]').addEventListener('click',closeDrawer);
+      refreshIcons();
+      if(!reduced.matches) drawer.animate([{transform:'translateX(24px)',opacity:0},{transform:'translateX(0)',opacity:1}],{duration:240,easing:'ease-out'});
+      drawer.querySelector('button').focus();
+    }
+
+    overlay.addEventListener('click',event => { if(event.target===overlay) closeDrawer(); });
+    overlay.addEventListener('keydown',event => {
+      if(event.key==='Escape') closeDrawer();
+      if(event.key!=='Tab') return;
+      const controls = [...drawer.querySelectorAll('button,input,select')].filter(element=>!element.disabled);
+      const first=controls[0],last=controls[controls.length-1];
+      if(event.shiftKey && document.activeElement===first) {event.preventDefault();last.focus();}
+      else if(!event.shiftKey && document.activeElement===last) {event.preventDefault();first.focus();}
+    });
+
+    function showRecord(page,row,index,source) {
+      const fields = page.columns.map((column,i) => `<dt>${escape(column)}</dt><dd>${escape(row[i])}</dd>`).join('');
+      openDrawer(`<h2>${escape(row[0])}</h2><dl>${fields}</dl>${page.action?button(`${icon('pencil')}Chỉnh sửa`,'data-edit','primary'):''}`,source);
+      drawer.querySelector('[data-edit]')?.addEventListener('click',() => showForm(page,index,source));
+    }
+
+    function showForm(page,index,source) {
+      const row = index===undefined?[]:page.rows[index];
+      const fields = page.columns.map((column,i) => `<label>${escape(column)}<input required name="field${i}" value="${escape(row[i]||'')}" autocomplete="off"></label>`).join('');
+      openDrawer(`<h2>${index===undefined?escape(page.action):'Chỉnh sửa'}</h2><form>${fields}<button class="primary cursor-interaction" type="submit">${icon('check')}Lưu bản xem thử</button></form>`,source);
+      drawer.querySelector('form').addEventListener('submit',event => {
+        event.preventDefault();
+        const updated = page.columns.map((_,i) => drawer.querySelector(`[name="field${i}"]`).value.trim());
+        if(index===undefined) page.rows.push(updated); else page.rows[index]=updated;
+        if(page.id==='rooms' && index!==undefined && roomData[index]) {
+          Object.assign(roomData[index],{name:updated[0],tenant:updated[1],amount:updated[2],status:updated[3]});
+        }
+        closeDrawer();
+        render();
+        main.querySelector('.notice').textContent='Đã lưu trong bản xem thử.';
+      });
+      drawer.querySelector('input').focus();
+    }
+
+    function metricMarkup() {
+      return `<div class="metrics"><div class="metric"><div class="metric-label">${icon('wallet')}Đã thu tháng này</div><strong>48,6 triệu</strong><small>18 hóa đơn đã thanh toán</small></div><div class="metric"><div class="metric-label">${icon('door-open')}Phòng đang thuê</div><strong>20 / 24</strong><small>4 phòng sẵn sàng cho thuê</small></div><div class="metric"><div class="metric-label">${icon('receipt')}Chờ thanh toán</div><strong>8,2 triệu</strong><small>6 hóa đơn cần theo dõi</small></div></div>`;
+    }
+
+    function inspectorMarkup() {
+      const room = roomData[state.selected];
+      return `<div class="eyebrow">Phòng đang chọn</div><h3>${escape(room.name)}</h3><div>${badge(room.status)}</div><p>${escape(room.tenant)}<br>Tầng ${room.floor} · 22 m²</p><div class="room-amount">${escape(room.amount)}<p>/ tháng</p></div>${button(`${icon('arrow-up-right')}Chi tiết`,'data-room-detail')}`;
+    }
+
+    function spatialMarkup() {
+      return `<div class="spatial-layout"><section class="scene-panel"><div class="panel-heading"><h3>Sơ đồ không gian 3D</h3><span class="scene-hint">Kéo để xoay · Bấm chọn phòng</span></div><div class="scene"><canvas role="img" aria-label="Mô hình phòng 3D có thể xoay. Dùng danh sách chọn phòng bên dưới để thao tác bằng bàn phím."></canvas></div><div class="legend"><span><b></b>Đang thuê</span><span><b></b>Chờ thanh toán</span><span><b></b>Còn trống</span></div><div class="scene-controls">${button(icon('rotate-ccw'),'data-rotate="-1" aria-label="Xoay trái"')}${button(icon('rotate-cw'),'data-rotate="1" aria-label="Xoay phải"')}${button(icon('plus'),'data-zoom="1" aria-label="Phóng to"')}${button(icon('minus'),'data-zoom="-1" aria-label="Thu nhỏ"')}<select data-floor aria-label="Chọn tầng"><option value="all">Tất cả tầng</option><option value="1">Tầng 1</option><option value="2">Tầng 2</option></select><select data-room-select aria-label="Chọn phòng">${roomData.map((room,index)=>`<option value="${index}">${room.name}</option>`).join('')}</select></div></section><section class="room-inspector" aria-live="polite">${inspectorMarkup()}</section></div>`;
+    }
+
+    function tableMarkup(page,compact=false) {
+      return `<div class="table-toolbar"><input data-filter aria-label="Tìm trong ${escape(page.name)}" placeholder="Tìm ${escape(page.name.toLowerCase())}…" value="${escape(state.filter)}">${page.id==='billing'?button('Chờ thanh toán',`data-waiting aria-pressed="${state.waiting}"`):''}</div><div class="table-wrap"><table><thead><tr>${page.columns.map(column=>`<th scope="col">${column}</th>`).join('')}<th scope="col">Chi tiết</th></tr></thead><tbody></tbody></table></div><div class="table-meta"><span data-count></span><span>${compact?'Tháng 11/2026':'Dữ liệu minh họa'}</span></div>`;
+    }
+
+    function updateTable(page) {
+      const rows = page.rows.map((row,index)=>({row,index})).filter(({row})=>row.join(' ').toLocaleLowerCase('vi').includes(state.filter.toLocaleLowerCase('vi')) && (!state.waiting || row.includes('Chờ thanh toán')));
+      const body=main.querySelector('tbody');
+      if(!body) return;
+      body.innerHTML = rows.length?rows.map(({row,index})=>`<tr>${row.map((value,i)=>`<td>${/Trạng thái/.test(page.columns[i])?badge(value):escape(value)}</td>`).join('')}<td>${button(icon('arrow-up-right'),`data-record="${index}" aria-label="Xem ${escape(row[0])}"`)}</td></tr>`).join(''):`<tr><td colspan="${page.columns.length+1}">Không có kết quả phù hợp.</td></tr>`;
+      main.querySelector('[data-count]').textContent=`${rows.length} mục`;
+      body.querySelectorAll('[data-record]').forEach(control=>control.addEventListener('click',()=>showRecord(page,page.rows[Number(control.dataset.record)],Number(control.dataset.record),control)));
+      refreshIcons();
+    }
+
+    function boardMarkup(page) {
+      return `<div class="board">${['Mới tiếp nhận','Đang xử lý','Đã hoàn tất'].map(status=>`<section class="board-column"><h3>${status}</h3>${page.rows.map((row,index)=>({row,index})).filter(({row})=>row[3]===status).map(({row,index})=>button(`<strong>${escape(row[0])}</strong>${badge(row[3])}<span>${escape(row[1])} · ${escape(row[2])}</span>`,`data-ticket="${index}"`,'ticket')).join('')}</section>`).join('')}</div>`;
+    }
+
+    function render() {
+      sceneObserver?.disconnect();
+      sceneCleanup?.();
+      const page=data[state.page];
+      const dashboard=state.page==='dashboard';
+      const spatial=dashboard || state.page==='rooms' || state.page==='properties';
+      const board=state.page==='maintenance' || state.page==='requests';
+      const source=dashboard?data.billing:page;
+      const headingAction=dashboard?'Tạo hóa đơn':page.action;
+      app.querySelectorAll('[data-page]').forEach(control=>{
+        if(control.dataset.page===state.page) control.setAttribute('aria-current','page');
+        else control.removeAttribute('aria-current');
+      });
+      const stats = dashboard || state.page==='reports' ? metricMarkup() : '';
+      const scene = spatial ? spatialMarkup() : '';
+      const records = `${dashboard?'<div class="section-heading"><h3>Hóa đơn gần đây</h3></div>':''}${board?boardMarkup(page):tableMarkup(source,dashboard)}`;
+      let content = stats + scene + records;
+      if (dashboard && app.classList.contains('pearl')) content = stats + records + `<div class="section-heading"><h3>Không gian nhà trọ</h3></div>` + scene;
+      if (dashboard && app.classList.contains('orbit')) content = scene + stats + records;
+      main.innerHTML=`<div class="page-heading"><div><h2>${page.name}</h2><p>${page.description}</p></div>${headingAction?button(`${icon('plus')}${headingAction}`,'data-create','primary'):''}</div>${content}<div class="notice" role="status"></div>`;
+      main.querySelector('[data-create]')?.addEventListener('click',event=>showForm(dashboard?data.billing:page,undefined,event.currentTarget));
+      if(board) {
+        main.querySelectorAll('[data-ticket]').forEach(control=>control.addEventListener('click',()=>showRecord(page,page.rows[Number(control.dataset.ticket)],Number(control.dataset.ticket),control)));
+      } else {
+        updateTable(source);
+        main.querySelector('[data-filter]').addEventListener('input',event=>{state.filter=event.target.value;updateTable(source);});
+        main.querySelector('[data-waiting]')?.addEventListener('click',event=>{state.waiting=!state.waiting;event.currentTarget.setAttribute('aria-pressed',String(state.waiting));updateTable(source);});
+      }
+      if(spatial) initScene();
+      refreshIcons();
+      if(!reduced.matches) main.animate([{transform:'translateY(8px)',opacity:.55},{transform:'translateY(0)',opacity:1}],{duration:230,easing:'ease-out'});
+    }
+
+    function selectRoom(index) {
+      state.selected=index;
+      main.querySelector('[data-room-select]').value=String(index);
+      const inspector=main.querySelector('.room-inspector');
+      inspector.innerHTML=inspectorMarkup();
+      inspector.querySelector('[data-room-detail]').addEventListener('click',event=>{
+        const room=roomData[state.selected];
+        showRecord(data.rooms,[room.name,room.tenant,room.amount,room.status],state.selected,event.currentTarget);
+      });
+      refreshIcons();
+      drawScene();
+    }
+
+    function initScene() {
+      const canvas=main.querySelector('canvas');
+      const ctx=canvas.getContext('2d');
+      let width=1,height=1,hitTargets=[],drag=null,moved=false;
+      const theme=()=>{
+        const css=getComputedStyle(app);
+        return Object.fromEntries(['accent','ink','muted','edge','success','warning','bg','raised'].map(name=>[name,css.getPropertyValue(`--${name}`).trim()]));
+      };
+
+      function project(point) {
+        const x=point.x*Math.cos(state.yaw)-point.z*Math.sin(state.yaw);
+        const z=point.x*Math.sin(state.yaw)+point.z*Math.cos(state.yaw);
+        const y=point.y*Math.cos(state.tilt)-z*Math.sin(state.tilt);
+        return {x:width/2+x*state.zoom,y:height*.62-y*state.zoom,depth:z*Math.cos(state.tilt)+point.y*Math.sin(state.tilt)};
+      }
+
+      drawScene=()=>{
+        if(!width || !height) return;
+        const colors=theme();
+        ctx.clearRect(0,0,width,height);
+        const unit=Math.min(width/7.5,height/5.8);
+        const shapes=[];
+        hitTargets=[];
+        const visible=roomData.map((room,index)=>({room,index})).filter(({room})=>state.floor==='all' || String(room.floor)===state.floor);
+        visible.forEach(({room,index})=>{
+          const col=index%3,row=Math.floor((index%6)/3);
+          const x=(col-1.5)*unit*1.25,z=(row-1)*unit*1.45;
+          const y=state.floor==='all'?(room.floor-1)*unit*1.65:0;
+          const w=unit*1.12,d=unit*1.25,h=unit*.4;
+          const points=[{x,y,z},{x:x+w,y,z},{x:x+w,y,z:z+d},{x,y,z:z+d},{x,y:y+h,z},{x:x+w,y:y+h,z},{x:x+w,y:y+h,z:z+d},{x,y:y+h,z:z+d}].map(project);
+          const color=room.status==='Còn trống'?colors.muted:room.status==='Chờ thanh toán'?colors.warning:colors.success;
+          [[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]].forEach((indices,face)=>{
+            const path=new Path2D();
+            indices.forEach((point,i)=>{if(i===0) path.moveTo(points[point].x,points[point].y);else path.lineTo(points[point].x,points[point].y);});
+            path.closePath();
+            shapes.push({path,depth:indices.reduce((sum,i)=>sum+points[i].depth,0)/4,index,color,face,points});
+          });
+        });
+        shapes.sort((a,b)=>a.depth-b.depth);
+        shapes.forEach(shape=>{
+          ctx.globalAlpha = shape.index === state.selected ? 0.95 : shape.face === 4 ? 0.72 : 0.35;
+          ctx.fillStyle=shape.color;ctx.fill(shape.path);ctx.globalAlpha=1;
+          ctx.lineWidth=shape.index===state.selected?2:1;
+          ctx.strokeStyle=shape.index===state.selected?colors.accent:colors.edge;ctx.stroke(shape.path);
+          if(shape.face===4) {
+            const center=shape.points.slice(4).reduce((sum,p)=>({x:sum.x+p.x/4,y:sum.y+p.y/4}),{x:0,y:0});
+            ctx.font=`500 11px ${getComputedStyle(app).fontFamily}`;ctx.textAlign='center';ctx.textBaseline='middle';
+            ctx.fillStyle=colors.bg;
+            ctx.fillText(roomData[shape.index].name,center.x,center.y);
+          }
+          hitTargets.push(shape);
+        });
+      };
+      const resize=()=>{
+        width=canvas.clientWidth;height=canvas.clientHeight;
+        const ratio=Math.min(devicePixelRatio||1,2);
+        canvas.width=width*ratio;canvas.height=height*ratio;
+        ctx.setTransform(ratio,0,0,ratio,0,0);drawScene();
+      };
+      sceneObserver=new ResizeObserver(resize);sceneObserver.observe(canvas);
+      const appearanceObserver=new MutationObserver(drawScene);
+      appearanceObserver.observe(app,{attributes:true,attributeFilter:['style']});
+      sceneCleanup=()=>appearanceObserver.disconnect();
+      canvas.addEventListener('pointerdown',event=>{if(event.pointerType==='touch') return;drag={x:event.clientX,y:event.clientY,yaw:state.yaw,tilt:state.tilt};moved=false;canvas.setPointerCapture(event.pointerId);});
+      canvas.addEventListener('pointermove',event=>{
+        if(!drag) return;
+        const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+        if(Math.hypot(dx,dy)>4) moved=true;
+        state.yaw=drag.yaw+dx*.009;state.tilt=Math.max(.25,Math.min(1.1,drag.tilt+dy*.005));drawScene();
+      });
+      const endDrag=event=>{drag=null;if(canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);};
+      canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+      canvas.addEventListener('click',event=>{
+        if(moved) {moved=false;return;}
+        const rect=canvas.getBoundingClientRect();
+        const hit=[...hitTargets].reverse().find(shape=>ctx.isPointInPath(shape.path,(event.clientX-rect.left)*(canvas.width/width),(event.clientY-rect.top)*(canvas.height/height)));
+        if(hit) selectRoom(hit.index);
+      });
+      main.querySelectorAll('[data-rotate]').forEach(control=>control.addEventListener('click',()=>{state.yaw+=Number(control.dataset.rotate)*.25;drawScene();}));
+      main.querySelectorAll('[data-zoom]').forEach(control=>control.addEventListener('click',()=>{state.zoom=Math.max(.7,Math.min(1.3,state.zoom+Number(control.dataset.zoom)*.1));drawScene();}));
+      main.querySelector('[data-floor]').value=state.floor;
+      main.querySelector('[data-floor]').addEventListener('change',event=>{state.floor=event.target.value;drawScene();});
+      main.querySelector('[data-room-select]').addEventListener('change',event=>selectRoom(Number(event.target.value)));
+      selectRoom(state.selected);
+      resize();
+    }
+
+    function navigate(id) {
+      state.page=id;state.filter='';state.waiting=false;
+      app.classList.remove('menu-open');
+      app.querySelector('[data-menu]').setAttribute('aria-expanded','false');
+      results.hidden=true;search.value='';render();
+    }
+    app.querySelectorAll('[data-page]').forEach(control=>control.addEventListener('click',()=>navigate(control.dataset.page)));
+    app.querySelector('[data-menu]').addEventListener('click',event=>{
+      event.currentTarget.setAttribute('aria-expanded',String(app.classList.toggle('menu-open')));
+    });
+    search.addEventListener('input',()=>{
+      const query=search.value.trim().toLocaleLowerCase('vi');
+      results.hidden=!query;
+      const matches=pages.filter(page=>page.name.toLocaleLowerCase('vi').includes(query));
+      results.innerHTML=matches.length?matches.map(page=>button(`${icon(page.icon)}${page.name}`,`data-jump="${page.id}"`)).join(''):'<p>Không tìm thấy chức năng.</p>';
+      results.querySelectorAll('[data-jump]').forEach(control=>control.addEventListener('click',()=>navigate(control.dataset.jump)));
+      refreshIcons();
+    });
+    search.addEventListener('keydown',event=>{
+      if(event.key==='Escape') results.hidden=true;
+      if(event.key==='Enter') results.querySelector('button')?.click();
+    });
+    render();
+    if(globalThis.Tweak) {
+      const settings={accent:getComputedStyle(app).getPropertyValue('--accent').trim(),radius:variantIndex===2?20:16};
+      const tweak=new Tweak({container:app,onChange:()=>{
+        app.style.setProperty('--accent',settings.accent);app.style.setProperty('--radius',`${settings.radius}px`);drawScene();
+      }});
+      tweak.addColorPicker(settings,'accent',{label:'Màu nhấn',reference:'--accent'});
+      tweak.addSlider(settings,'radius',{label:'Bo góc',min:6,max:24,unit:'px'});
+    }
+  });
+})();
+</script>

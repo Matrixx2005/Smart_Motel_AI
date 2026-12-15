@@ -1,0 +1,102 @@
+<style>
+#rental-concepts .product { --ink:light-dark(#20352f,#e8f1ed); --muted-ink:light-dark(#677a72,#a9bcb3); --paper:light-dark(#f3f7f4,#17251f); --panel:light-dark(#ffffff,#22362c); --edge:light-dark(#e1eae4,#365043); --accent:#087f6b; color:var(--ink); background:var(--paper); font-family:Inter,Roboto,sans-serif; min-height:550px; border-radius:20px; overflow:hidden; position:relative; }
+#rental-concepts * { box-sizing:border-box; }
+#rental-concepts .shell { display:grid; grid-template-columns:180px 1fr; min-height:550px; }
+#rental-concepts aside { background:#14392e; color:#f1faf5; padding:28px 18px; }
+#rental-concepts .brand { font-size:21px; font-weight:700; letter-spacing:-.6px; margin-bottom:38px; }
+#rental-concepts .nav-item { display:flex; align-items:center; gap:10px; padding:12px; margin:5px 0; font-size:13px; border-radius:10px; }
+#rental-concepts .selected { background:#ffffff20; }
+#rental-concepts main { padding:28px; min-width:0; }
+#rental-concepts .header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:28px; }
+#rental-concepts h2 { font-size:26px; letter-spacing:-.8px; margin:0 0 6px; font-weight:600; }
+#rental-concepts h3 { font-size:15px; font-weight:600; margin:0 0 18px; }
+#rental-concepts p { margin:0; color:var(--muted-ink); font-size:13px; line-height:1.6; }
+#rental-concepts button { font-family:inherit; font-size:13px; border:1px solid var(--edge); border-radius:10px; background:var(--panel); color:var(--ink); padding:11px 15px; transition:transform .18s,box-shadow .18s,background .18s; }
+#rental-concepts button:hover { transform:translateY(-2px); box-shadow:0 6px 16px #00000012; }
+#rental-concepts button:active { transform:scale(.98); }
+#rental-concepts .primary { background:var(--accent); color:white; border-color:transparent; }
+#rental-concepts .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:22px; }
+#rental-concepts .metric { background:var(--panel); padding:20px; border-radius:16px; border:1px solid var(--edge); }
+#rental-concepts .number { font-size:25px; font-weight:600; letter-spacing:-1px; margin:10px 0 5px; font-variant-numeric:tabular-nums; }
+#rental-concepts .good { color:light-dark(#087f6b,#67d3ae); font-size:12px; }
+#rental-concepts .panel { background:var(--panel); padding:22px; border:1px solid var(--edge); border-radius:16px; }
+#rental-concepts .room-row { display:grid; grid-template-columns:1fr 1fr auto; gap:12px; align-items:center; padding:15px 0; border-top:1px solid var(--edge); font-size:13px; }
+#rental-concepts .status { background:light-dark(#e7f5ef,#284a3b); color:light-dark(#087354,#92dfbf); padding:6px 10px; border-radius:20px; font-size:12px; white-space:nowrap; }
+#rental-concepts .late { background:light-dark(#fff1dc,#4c3a22); color:light-dark(#9d6105,#f5c575); }
+#rental-concepts .topbar { display:flex; align-items:center; gap:28px; flex-wrap:wrap; padding:20px 28px; background:var(--panel); border-bottom:1px solid var(--edge); font-size:13px; }
+#rental-concepts .topbar .brand { margin:0; margin-right:auto; }
+#rental-concepts .indigo { --accent:#635bdb; --paper:light-dark(#f5f5fb,#1c1c2d); --panel:light-dark(#ffffff,#27273d); --edge:light-dark(#e6e5f1,#3b3a53); }
+#rental-concepts .indigo .metrics { grid-template-columns:1.5fr 1fr 1fr; }
+#rental-concepts .indigo .featured { background:linear-gradient(130deg,#635bdb,#8977e7); color:#fff; }
+#rental-concepts .featured p { color:#f1eeff; }
+#rental-concepts .split { display:grid; grid-template-columns:1.6fr 1fr; gap:18px; }
+#rental-concepts .line-item { padding:13px 0; border-bottom:1px solid var(--edge); font-size:13px; display:flex; justify-content:space-between; gap:10px; }
+#rental-concepts .warm { --accent:#a96040; --paper:light-dark(#f7f3ed,#29231e); --panel:light-dark(#fffcf7,#342c25); --edge:light-dark(#e8dfd2,#514334); }
+#rental-concepts .rooms { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+#rental-concepts .room { background:var(--panel); border:1px solid var(--edge); padding:20px; border-radius:18px; }
+#rental-concepts .room-name { display:flex; align-items:center; gap:10px; margin-bottom:20px; font-size:20px; }
+#rental-concepts .room button { margin-top:18px; width:100%; }
+#rental-concepts .drawer { position:absolute; inset:0 0 0 auto; width:min(360px,100%); background:var(--panel); box-shadow:-20px 0 80px #00000020; padding:28px; z-index:2; }
+#rental-concepts .drawer:not([hidden]) { animation:rental-slide .28s ease-out; }
+#rental-concepts .drawer h3 { margin-top:30px; font-size:22px; }
+@keyframes rental-slide { from { transform:translateX(36px); opacity:0; } to { transform:translateX(0); opacity:1; } }
+@media(prefers-reduced-motion:reduce) { #rental-concepts * { animation:none!important; transition:none!important; } }
+@media(max-width:650px) { #rental-concepts .shell { grid-template-columns:1fr; } #rental-concepts aside { display:none; } #rental-concepts main { padding:20px; } #rental-concepts .metrics,#rental-concepts .indigo .metrics { grid-template-columns:1fr; gap:10px; } #rental-concepts .metric { padding:14px; } #rental-concepts .number { margin:4px 0; } #rental-concepts .split { grid-template-columns:1fr; } #rental-concepts .rooms { grid-template-columns:1fr; } #rental-concepts .product { min-height:1000px; } #rental-concepts .topbar { gap:16px; padding:20px; } }
+</style>
+<div id="rental-concepts" class="viz-carousel" aria-label="Mẫu giao diện quản lý nhà trọ" data-previous-label="Mẫu trước" data-next-label="Mẫu tiếp">
+  <section data-variant="Emerald · Thanh lịch">
+    <div class="product" aria-label="Thiết kế Emerald">
+      <div class="shell">
+        <aside><div class="brand">Nhà Trọ.</div><div class="nav-item selected"><i data-lucide="layout-dashboard" aria-hidden="true"></i>Tổng quan</div><div class="nav-item"><i data-lucide="door-open" aria-hidden="true"></i>Phòng trọ</div><div class="nav-item"><i data-lucide="users" aria-hidden="true"></i>Khách thuê</div><div class="nav-item"><i data-lucide="receipt" aria-hidden="true"></i>Hóa đơn</div></aside>
+        <main><div class="header"><div><h2>Mọi thứ trong tầm tay</h2><p>Nhà trọ An Phú · Tháng 11, 2026</p></div><button class="primary cursor-interaction" data-open="Tạo hóa đơn">+ Tạo hóa đơn</button></div>
+        <div class="metrics"><div class="metric"><p>Đã thu tháng này</p><div class="number">48,6 triệu</div><span class="good">18 hóa đơn đã thanh toán</span></div><div class="metric"><p>Phòng đang thuê</p><div class="number">24 / 28</div><p>Còn 4 phòng trống</p></div><div class="metric"><p>Chờ thanh toán</p><div class="number">8,2 triệu</div><p>6 hóa đơn cần theo dõi</p></div></div>
+        <div class="panel"><h3>Hóa đơn gần đây</h3><div class="room-row"><span>P.101 · Minh Anh</span><span>2.700.000 đ</span><span class="status">Đã thanh toán</span></div><div class="room-row"><span>P.102 · Hoàng Nam</span><span>2.800.000 đ</span><span class="status late">Chờ thanh toán</span></div><div class="room-row"><span>P.201 · Thu Hà</span><span>2.700.000 đ</span><span class="status">Đã thanh toán</span></div></div></main>
+      </div>
+    </div>
+  </section>
+  <section data-variant="Indigo · Năng động" hidden>
+    <div class="product indigo" aria-label="Thiết kế Indigo">
+      <div class="topbar"><div class="brand">Nhà Trọ.</div><span>Tổng quan</span><span>Phòng trọ</span><span>Thu chi</span><i data-lucide="bell" aria-hidden="true"></i></div>
+      <main><div class="header"><div><h2>Tổng quan kinh doanh</h2><p>Nhà trọ An Phú · Tháng 11, 2026</p></div><button class="primary cursor-interaction" data-open="Tạo hóa đơn">+ Tạo hóa đơn</button></div>
+      <div class="metrics"><div class="metric featured"><p>Đã thu tháng này</p><div class="number">48.600.000 đ</div><p>18 hóa đơn đã thanh toán</p></div><div class="metric"><p>Đang thuê</p><div class="number">24 / 28</div><p>Phòng</p></div><div class="metric"><p>Chờ thu</p><div class="number">8,2 triệu</div><p>6 hóa đơn</p></div></div>
+      <div class="split"><div class="panel"><h3>Hóa đơn cần xử lý</h3><div class="line-item"><span>P.102 · Hoàng Nam</span><span>2.800.000 đ</span></div><div class="line-item"><span>P.204 · Ngọc Linh</span><span>2.600.000 đ</span></div><div class="line-item"><span>P.302 · Đức Huy</span><span>2.800.000 đ</span></div><button class="cursor-interaction" style="margin-top:18px" data-open="Hóa đơn cần xử lý">Xem chi tiết</button></div><div class="panel"><h3>Cần chú ý</h3><div class="line-item">2 hợp đồng sắp hết hạn</div><div class="line-item">1 yêu cầu sửa chữa mới</div><div class="line-item">4 phòng sẵn sàng cho thuê</div></div></div></main>
+    </div>
+  </section>
+  <section data-variant="Warm · Gần gũi" hidden>
+    <div class="product warm" aria-label="Thiết kế Warm">
+      <div class="topbar"><div class="brand">Nhà Trọ.</div><span>Phòng trọ</span><span>Khách thuê</span><span>Hóa đơn</span></div>
+      <main><div class="header"><div><h2>Một nơi an cư</h2><p>Nhà trọ An Phú · 24 phòng đang thuê, 4 phòng trống</p></div><button class="primary cursor-interaction" data-open="Thêm phòng">+ Thêm phòng</button></div>
+      <div class="rooms"><div class="room"><div class="room-name"><i data-lucide="door-open" aria-hidden="true"></i>P.101</div><span class="status">Đang thuê</span><div class="number">2,7 triệu</div><p>Minh Anh · 22 m²</p><button class="cursor-interaction" data-open="Phòng 101 · Minh Anh">Chi tiết phòng</button></div><div class="room"><div class="room-name"><i data-lucide="door-open" aria-hidden="true"></i>P.102</div><span class="status late">Chờ thanh toán</span><div class="number">2,8 triệu</div><p>Hoàng Nam · 25 m²</p><button class="cursor-interaction" data-open="Phòng 102 · Hoàng Nam">Chi tiết phòng</button></div><div class="room"><div class="room-name"><i data-lucide="door-open" aria-hidden="true"></i>P.103</div><span class="status">Còn trống</span><div class="number">2,6 triệu</div><p>Chưa có khách · 20 m²</p><button class="cursor-interaction" data-open="Phòng 103 · Còn trống">Chi tiết phòng</button></div></div>
+      <div class="panel" style="margin-top:22px"><h3>Việc cần xử lý</h3><div class="line-item"><span>Hợp đồng P.201 sắp hết hạn</span><span>7 ngày nữa</span></div><div class="line-item"><span>P.302 yêu cầu kiểm tra vòi nước</span><span>Hôm nay</span></div></div></main>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('rental-concepts');
+  root.querySelectorAll('.product').forEach(product => {
+    const drawer = document.createElement('div');
+    drawer.className = 'drawer';
+    drawer.hidden = true;
+    drawer.setAttribute('role', 'region');
+    drawer.setAttribute('aria-label', 'Chi tiết minh họa');
+    drawer.innerHTML = '<button type="button" class="cursor-interaction">Đóng</button><h3></h3><p>Bản xem trước hiệu ứng mở bảng chi tiết.</p>';
+    product.appendChild(drawer);
+    let trigger;
+    product.querySelectorAll('[data-open]').forEach(button => button.addEventListener('click', () => {
+      trigger = button;
+      drawer.querySelector('h3').textContent = button.dataset.open;
+      drawer.hidden = false;
+      drawer.querySelector('button').focus();
+    }));
+    const close = () => { drawer.hidden = true; if (trigger) trigger.focus(); };
+    drawer.querySelector('button').addEventListener('click', close);
+    drawer.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+    if (globalThis.Tweak) {
+      const state = { accent: getComputedStyle(product).getPropertyValue('--accent').trim() };
+      const tweak = new Tweak({container:product,onChange:() => product.style.setProperty('--accent',state.accent)});
+      tweak.addColorPicker(state,'accent',{label:'Màu nhấn',reference:'--accent'});
+    }
+  });
+})();
+</script>

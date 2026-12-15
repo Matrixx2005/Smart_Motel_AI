@@ -1,0 +1,14 @@
+project_id = "quan-li-nha-tro"
+
+# These functions validate the caller JWT explicitly with auth.getUser().
+# The cleanup endpoint additionally requires the server service-role credential.
+[functions.tenant-accounts]
+verify_jwt = false
+[functions.tenant-request-evidence]
+verify_jwt = false
+[functions.send-debt-push]
+verify_jwt = false
+[functions.send-debt-sms]
+verify_jwt = false
+[functions.cleanup-tenant-request-uploads]
+verify_jwt = true

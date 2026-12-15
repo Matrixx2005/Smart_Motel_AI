@@ -1,0 +1,128 @@
+{
+  "version": "2026.11.management-fixes.1",
+  "fresh_install": [
+    "supabase_migration.sql",
+    "rls_policies_part2.sql",
+    "rls_fix_part3.sql",
+    "contracts_room_sync.sql",
+    "billing_setup.sql",
+    "invoice_previous_balance.sql",
+    "deposit_refund_sync.sql",
+    "room_photos_and_amenities.sql",
+    "tenants_rls_fix.sql",
+    "expenses.sql",
+    "members_rpc.sql",
+    "maintenance.sql",
+    "room_assets.sql",
+    "contract_templates.sql",
+    "contract_amendments.sql",
+    "handover_reports.sql",
+    "tenant_portal_lookup.sql",
+    "tenant_portal_requests.sql",
+    "tenant_portal_extras.sql",
+    "debt_notifications.sql",
+    "tenant_requests_v2.sql",
+    "tenant_accounts.sql",
+    "release_finance.sql",
+    "management_fixes.sql",
+    "property_creation_fix.sql",
+    "tenant_registry_fix.sql",
+    "property_contract_fix.sql",
+    "tenant_portal_v3.sql",
+    "invoice_transfer_receipts.sql",
+    "tenant_chat.sql",
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_tenant_accounts": [
+    "release_finance.sql",
+    "management_fixes.sql",
+    "property_creation_fix.sql",
+    "tenant_registry_fix.sql",
+    "property_contract_fix.sql",
+    "tenant_portal_v3.sql",
+    "invoice_transfer_receipts.sql",
+    "tenant_chat.sql",
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_release_finance": [
+    "management_fixes.sql",
+    "property_creation_fix.sql",
+    "tenant_registry_fix.sql",
+    "property_contract_fix.sql",
+    "tenant_portal_v3.sql",
+    "invoice_transfer_receipts.sql",
+    "tenant_chat.sql",
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_management_fixes": [
+    "property_creation_fix.sql",
+    "tenant_registry_fix.sql",
+    "property_contract_fix.sql",
+    "tenant_portal_v3.sql",
+    "invoice_transfer_receipts.sql",
+    "tenant_chat.sql",
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "functions": [
+    "tenant-accounts",
+    "tenant-request-evidence",
+    "send-debt-push",
+    "send-debt-sms",
+    "cleanup-tenant-request-uploads"
+  ],
+  "upgrade_from_property_creation_fix": [
+    "tenant_registry_fix.sql",
+    "property_contract_fix.sql",
+    "tenant_portal_v3.sql",
+    "invoice_transfer_receipts.sql",
+    "tenant_chat.sql",
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_property_contract_fix": [
+    "tenant_registry_fix.sql",
+    "tenant_portal_v3.sql",
+    "invoice_transfer_receipts.sql",
+    "tenant_chat.sql",
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_invoice_transfer_receipts": [
+    "tenant_chat.sql",
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_tenant_chat": [
+    "messaging_reliability.sql",
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_messaging_reliability": [
+    "in_app_notifications.sql",
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ],
+  "upgrade_from_in_app_notifications": [
+    "group_chat.sql",
+    "tenant_portal_user_features.sql"
+  ]
+}

@@ -1,0 +1,31 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+.idea/
+*.iml
+.vscode/
+.env
+
+# Web build output
+/web/favicon.png
+
+# Local PostgreSQL/Edge Function test tools
+/test/sql/node_modules/
+
+# Local deployment configuration and secrets
+/run_web.bat
+/config/*.json
+!/config/*.example.json
+/.supabase/
+/supabase/.temp/
+*.log
+*.dump
+*.backup
+/release-artifacts/
+
+.env.*
+!.env.example
+*.pem
+*.key

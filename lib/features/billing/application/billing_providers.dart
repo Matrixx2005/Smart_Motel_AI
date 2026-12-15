@@ -1,0 +1,108 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/providers/supabase_provider.dart';
+import '../../properties/application/property_providers.dart';
+import '../data/billing_repository.dart';
+import '../domain/invoice.dart';
+import '../domain/meter_reading.dart';
+import '../domain/meter_type.dart';
+import '../domain/property_rate.dart';
+
+final billingRepositoryProvider = Provider<BillingRepository>((ref) {
+  return BillingRepository(ref.watch(supabaseClientProvider));
+});
+
+/// Chuẩn hóa một ngày bất kỳ về ngày 1 đầu tháng — dùng làm khóa cho
+/// các provider "theo kỳ" bên dưới, để `DateTime(2026, 3, 15)` và
+/// `DateTime(2026, 3, 1)` luôn trỏ cùng một provider instance.
+DateTime normalizePeriod(DateTime date) => DateTime(date.year, date.month, 1);
+
+/// Giá điện đang áp dụng của nhà trọ đang chọn. `null` nếu chưa cài.
+final currentElectricityRateProvider =
+    FutureProvider<PropertyRate?>((ref) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return null;
+  return ref
+      .watch(billingRepositoryProvider)
+      .fetchCurrentRate(propertyId: property.id, type: MeterType.electricity);
+});
+
+/// Giá nước theo m³ đang áp dụng (chỉ có ý nghĩa khi
+/// `waterBillingMethod == perM3`). `null` nếu chưa cài.
+final currentWaterRateProvider = FutureProvider<PropertyRate?>((ref) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return null;
+  return ref
+      .watch(billingRepositoryProvider)
+      .fetchCurrentRate(propertyId: property.id, type: MeterType.water);
+});
+
+/// Toàn bộ chỉ số điện/nước đã ghi trong kỳ [periodMonth] của nhà trọ
+/// đang chọn. Dùng `ref.invalidate(meterReadingsProvider(period))` sau
+/// khi lưu chỉ số mới.
+final meterReadingsProvider =
+    FutureProvider.family<List<MeterReading>, DateTime>(
+        (ref, periodMonth) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return [];
+  return ref.watch(billingRepositoryProvider).fetchReadingsForPeriod(
+        propertyId: property.id,
+        periodMonth: normalizePeriod(periodMonth),
+      );
+});
+
+/// Toàn bộ hóa đơn trong kỳ [periodMonth] của nhà trọ đang chọn.
+final invoicesForPeriodProvider =
+    FutureProvider.family<List<InvoiceView>, DateTime>(
+        (ref, periodMonth) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return [];
+  return ref.watch(billingRepositoryProvider).fetchInvoices(
+        propertyId: property.id,
+        periodMonth: normalizePeriod(periodMonth),
+      );
+});
+
+/// Mọi hóa đơn chưa thanh toán xong, không giới hạn theo kỳ — dùng
+/// cho tab "Công nợ".
+final outstandingInvoicesProvider =
+    FutureProvider<List<InvoiceView>>((ref) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return [];
+  return ref
+      .watch(billingRepositoryProvider)
+      .fetchOutstandingInvoices(property.id);
+});
+
+/// Doanh thu tháng này + tổng công nợ hiện tại — dùng cho Dashboard.
+final dashboardStatsProvider = FutureProvider<DashboardStats?>((ref) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return null;
+  return ref.watch(billingRepositoryProvider).fetchDashboardStats(property.id);
+});
+
+/// Outstanding ORIGINAL invoices in the selected billing period, not all periods.
+final outstandingInvoicesForPeriodProvider =
+    FutureProvider.family<List<InvoiceView>, DateTime>((ref, period) async {
+  final invoices = await ref
+      .watch(invoicesForPeriodProvider(normalizePeriod(period)).future);
+  return invoices
+      .where((i) =>
+          i.remaining > 0 &&
+          (i.status == InvoiceStatus.issued ||
+              i.status == InvoiceStatus.partiallyPaid ||
+              i.status == InvoiceStatus.overdue))
+      .toList()
+    ..sort((a, b) =>
+        (a.dueDate ?? a.periodMonth).compareTo(b.dueDate ?? b.periodMonth));
+});
+
+/// Doanh thu 6 tháng gần nhất (tính cả tháng hiện tại) — dùng vẽ biểu
+/// đồ cột ở trang Báo cáo.
+final revenueSeriesProvider = FutureProvider<List<MonthlyRevenue>>((ref) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return [];
+  return ref
+      .watch(billingRepositoryProvider)
+      .fetchRevenueSeries(propertyId: property.id);
+});

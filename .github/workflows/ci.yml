@@ -1,0 +1,28 @@
+name: Verify web release
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.3'
+          channel: stable
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: test/sql/package-lock.json
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test --no-pub
+      - run: npm --prefix test/sql ci --ignore-scripts
+      - run: npm --prefix test/sql test
+      # Compile-only artifact; publishing uses reviewed real project settings.
+      - run: flutter build web --release --no-pub --pwa-strategy=none --dart-define=SUPABASE_URL=https://example.invalid --dart-define=SUPABASE_ANON_KEY=compile-only-public-key
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-compile-check-not-for-publishing
+          path: build/web

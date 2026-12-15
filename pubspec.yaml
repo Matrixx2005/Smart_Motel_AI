@@ -1,0 +1,44 @@
+name: quan_li_nha_tro
+description: "Ứng dụng quản lý nhà trọ - website và app bằng Flutter."
+publish_to: 'none'
+version: 0.2.0+2
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Routing
+  go_router: ^14.2.0
+
+  # State management
+  flutter_riverpod: ^2.5.1
+
+  # Backend (Supabase)
+  supabase_flutter: ^2.5.6
+
+  # Tiện ích
+  intl: ^0.19.0
+  cupertino_icons: ^1.0.8
+  web: ^1.1.0
+  shared_preferences: ^2.5.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist.ttf
+    - family: MaterialSymbolsOutlined
+      fonts:
+        - asset: assets/fonts/MaterialSymbolsOutlined.ttf
+  assets:
+    - assets/fonts/Geist-OFL.txt
+    - assets/fonts/MaterialSymbols-LICENSE.txt
