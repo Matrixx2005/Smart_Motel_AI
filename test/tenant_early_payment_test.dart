@@ -45,12 +45,15 @@ void main() {
     }
     final sdk = Platform.environment['FLUTTER_ROOT'];
     if (sdk != null) {
+      // Font file name casing differs between platforms' SDK caches.
+      final roboto = Directory('$sdk/bin/cache/artifacts/material_fonts')
+          .listSync()
+          .whereType<File>()
+          .firstWhere((file) =>
+              file.path.toLowerCase().endsWith('roboto-regular.ttf'));
       for (final family in ['Roboto', 'Ahem']) {
         await (FontLoader(family)
-              ..addFont(File(
-                      '$sdk/bin/cache/artifacts/material_fonts/roboto-regular.ttf')
-                  .readAsBytes()
-                  .then(ByteData.sublistView)))
+              ..addFont(roboto.readAsBytes().then(ByteData.sublistView)))
             .load();
       }
     }
