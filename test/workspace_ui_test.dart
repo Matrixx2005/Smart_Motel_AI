@@ -15,6 +15,10 @@ import 'package:quan_li_nha_tro/shared/widgets/app_shell.dart';
 import 'package:quan_li_nha_tro/features/auth/application/auth_providers.dart';
 import 'package:quan_li_nha_tro/features/auth/presentation/login_page.dart';
 import 'package:quan_li_nha_tro/features/billing/application/billing_providers.dart';
+import 'package:quan_li_nha_tro/features/billing/application/payment_reminder_providers.dart';
+import 'package:quan_li_nha_tro/features/billing/domain/invoice.dart';
+import 'package:quan_li_nha_tro/features/rooms/application/room_snapshot_providers.dart';
+import 'package:quan_li_nha_tro/features/rooms/presentation/room_detail_page.dart';
 import 'package:quan_li_nha_tro/features/billing/data/billing_repository.dart';
 import 'package:quan_li_nha_tro/features/dashboard/presentation/dashboard_page.dart';
 import 'package:quan_li_nha_tro/features/expenses/application/expense_providers.dart';
@@ -126,8 +130,14 @@ void main() {
                 path: '/dashboard', builder: (_, __) => const DashboardPage()),
             GoRoute(
                 path: '/rooms',
-                builder: (_, state) => RoomsPage(
-                    initialRoomId: state.uri.queryParameters['room'])),
+                builder: (_, state) =>
+                    RoomsPage(initialRoomId: state.uri.queryParameters['room']),
+                routes: [
+                  GoRoute(
+                      path: ':id',
+                      builder: (_, state) =>
+                          RoomDetailPage(roomId: state.pathParameters['id']!)),
+                ]),
             GoRoute(path: '/reports', builder: (_, __) => const ReportsPage()),
             GoRoute(path: '/billing', builder: (_, __) => const BillingPage()),
             GoRoute(path: '/tenants', builder: (_, __) => const TenantsPage()),
@@ -168,6 +178,10 @@ void main() {
           tenantsProvider.overrideWith((ref) async => []),
           renewalRequestsProvider.overrideWith((ref) async => {}),
           meterReadingsProvider.overrideWith((ref, period) async => []),
+          meterSheetProvider.overrideWith((ref, period) async => []),
+          meterUsageProvider.overrideWith((ref, range) async => []),
+          currentElectricityRateProvider.overrideWith((ref) async => null),
+          currentWaterRateProvider.overrideWith((ref) async => null),
           invoicesForPeriodProvider.overrideWith((ref, period) async => []),
           expensesForMonthProvider.overrideWith((ref, period) async => []),
           cashLedgerProvider.overrideWith((ref, period) async => []),
@@ -199,7 +213,23 @@ void main() {
                     ][i]));
           }),
           contractsProvider.overrideWith((ref) async => []),
-          outstandingInvoicesProvider.overrideWith((ref) async => []),
+          outstandingInvoicesProvider.overrideWith((ref) async => [
+                InvoiceView(
+                    id: 'inv-r9',
+                    contractId: 'c9',
+                    roomId: 'r9',
+                    roomCode: 'P110',
+                    periodMonth: DateTime(2026, 11),
+                    dueDate: DateTime(2026, 11, 10),
+                    subtotal: 2950000,
+                    previousBalance: 0,
+                    total: 2950000,
+                    paidAmount: 0,
+                    status: InvoiceStatus.overdue,
+                    items: const []),
+              ]),
+          paymentReminderStatusProvider.overrideWith((ref) async => {}),
+          roomRequestsProvider.overrideWith((ref, key) async => []),
           tenantRequestCountsProvider('p').overrideWith((ref) async =>
               const TenantRequestCounts(newCount: 3, inProgress: 2)),
           for (final room in _rooms)
@@ -393,7 +423,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('3D room selection opens the same room through the normal route',
+  testWidgets('3D room selection shows payment status and opens room details',
       (tester) async {
     await open(tester, '/dashboard', const Size(1440, 1080));
     final selector = find.byKey(const ValueKey('room-r0'));
@@ -402,9 +432,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('P110').last);
     await tester.pumpAndSettle();
+    expect(find.text('Quá hạn thanh toán'), findsOneWidget);
+    expect(find.byKey(const ValueKey('send-payment-reminder')), findsOneWidget);
+    await screenshot(tester, 'dashboard_room_payment_panel');
     final openRoom = find.text('Mở phòng');
     await tester.ensureVisible(openRoom);
     await tester.tap(openRoom);
+    await tester.pumpAndSettle();
+    expect(find.text('Phòng P110'), findsWidgets);
+    expect(find.text('Khoản chưa thanh toán'), findsOneWidget);
+    expect(find.text('Yêu cầu hỗ trợ'), findsOneWidget);
+    expect(find.text('Gửi nhắc nộp tiền'), findsOneWidget);
+    await screenshot(tester, 'room_detail_page');
+    await tester.tap(find.byTooltip('Quay lại sơ đồ phòng'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('room-r9')), findsOneWidget);
     expect(find.text('Quản lý phòng'), findsOneWidget);
@@ -429,7 +469,7 @@ void main() {
   testWidgets('tabs and filter chips inherit the bundled workspace font',
       (tester) async {
     final router = await open(tester, '/billing', const Size(390, 844));
-    final tab = tester.element(find.text('Nhập chỉ số'));
+    final tab = tester.element(find.text('Điện'));
     expect(DefaultTextStyle.of(tab).style.fontFamily, AppTheme.fontFamily);
     router.go('/tenant-requests');
     await tester.pumpAndSettle();

@@ -25,8 +25,9 @@ import '../domain/payment_info.dart';
 import '../data/invoice_html_builder.dart';
 import '../data/invoice_print.dart';
 import '../domain/invoice.dart';
-import '../domain/meter_reading.dart';
 import '../domain/meter_type.dart';
+import 'meter_entry_tab.dart';
+import 'meter_stats_tab.dart';
 
 String _periodLabel(DateTime period) => 'Tháng ${period.month}/${period.year}';
 
@@ -76,9 +77,16 @@ class _BillingPageState extends ConsumerState<BillingPage> {
     }
 
     final canManage = ref.watch(canManageProvider);
+    final waterMetered =
+        property.waterBillingMethod == WaterBillingMethod.perM3;
+    void openSettings() => showDialog(
+          context: context,
+          builder: (_) =>
+              _BillingSettingsDialog(property: property, period: _period),
+        );
 
     return DefaultTabController(
-      length: 3,
+      length: 5,
       child: Scaffold(
         appBar: WorkspaceAppBar(
           title: const Text('Điện nước & Hóa đơn'),
@@ -87,19 +95,19 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                   IconButton(
                     icon: const Icon(AppIcons.settings),
                     tooltip: 'Cài đặt giá điện/nước',
-                    onPressed: () => showDialog(
-                      context: context,
-                      builder: (_) => _BillingSettingsDialog(
-                          property: property, period: _period),
-                    ),
+                    onPressed: openSettings,
                   ),
                 ]
               : null,
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
-              Tab(text: 'Nhập chỉ số'),
-              Tab(text: 'Hóa đơn'),
-              Tab(text: 'Công nợ'),
+              Tab(icon: Icon(AppIcons.bolt, size: 18), text: 'Điện'),
+              Tab(icon: Icon(AppIcons.waterDrop, size: 18), text: 'Nước'),
+              Tab(icon: Icon(AppIcons.insights, size: 18), text: 'Thống kê'),
+              Tab(icon: Icon(AppIcons.receiptLong, size: 18), text: 'Hóa đơn'),
+              Tab(icon: Icon(AppIcons.savings, size: 18), text: 'Công nợ'),
             ],
           ),
         ),
@@ -135,7 +143,29 @@ class _BillingPageState extends ConsumerState<BillingPage> {
             Expanded(
               child: TabBarView(
                 children: [
-                  _MeterReadingsTab(property: property, period: _period),
+                  MeterEntryTab(
+                    key: ValueKey('electricity/$_period'),
+                    type: MeterType.electricity,
+                    period: _period,
+                    rate: ref
+                        .watch(currentElectricityRateProvider)
+                        .valueOrNull
+                        ?.unitPrice,
+                  ),
+                  waterMetered
+                      ? MeterEntryTab(
+                          key: ValueKey('water/$_period'),
+                          type: MeterType.water,
+                          period: _period,
+                          rate: ref
+                              .watch(currentWaterRateProvider)
+                              .valueOrNull
+                              ?.unitPrice,
+                        )
+                      : _WaterNotMetered(
+                          property: property,
+                          onOpenSettings: canManage ? openSettings : null),
+                  MeterStatsTab(period: _period, showWater: waterMetered),
                   _InvoicesTab(property: property, period: _period),
                   _DebtTab(period: _period),
                 ],
@@ -149,205 +179,30 @@ class _BillingPageState extends ConsumerState<BillingPage> {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 1: Nhập chỉ số
+// Tab Nước khi nhà trọ không tính theo đồng hồ
 // ---------------------------------------------------------------------------
 
-class _MeterReadingsTab extends ConsumerWidget {
-  const _MeterReadingsTab({required this.property, required this.period});
-
+class _WaterNotMetered extends StatelessWidget {
+  const _WaterNotMetered({required this.property, this.onOpenSettings});
   final Property property;
-  final DateTime period;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final contractsAsync = ref.watch(contractsProvider);
-    final readingsAsync = ref.watch(meterReadingsProvider(period));
-    final showWater = property.waterBillingMethod == WaterBillingMethod.perM3;
-
-    return contractsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text(userErrorMessage(e))),
-      data: (contracts) {
-        final activeRooms = contracts
-            .where((c) => c.status == ContractStatus.active)
-            .toList()
-          ..sort((a, b) => a.roomCode.compareTo(b.roomCode));
-
-        if (activeRooms.isEmpty) {
-          return const EmptyState(
-            icon: AppIcons.speed,
-            title: 'Chưa có phòng nào đang cho thuê',
-            message: 'Tạo hợp đồng cho thuê trước để nhập chỉ số điện/nước.',
-          );
-        }
-
-        return readingsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text(userErrorMessage(e))),
-          data: (readings) {
-            return ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: activeRooms.length,
-              itemBuilder: (context, index) {
-                final contract = activeRooms[index];
-                final elecReading =
-                    _find(readings, contract.roomId, MeterType.electricity);
-                final waterReading = showWater
-                    ? _find(readings, contract.roomId, MeterType.water)
-                    : null;
-                return _RoomReadingCard(
-                  key: ValueKey(
-                      '${contract.roomId}:${period.year}:${period.month}'),
-                  roomCode: contract.roomCode,
-                  roomId: contract.roomId,
-                  period: period,
-                  showWater: showWater,
-                  currentElectricity: elecReading,
-                  currentWater: waterReading,
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
-  MeterReading? _find(
-      List<MeterReading> readings, String roomId, MeterType type) {
-    for (final r in readings) {
-      if (r.roomId == roomId && r.meterType == type) return r;
-    }
-    return null;
-  }
-}
-
-class _RoomReadingCard extends ConsumerStatefulWidget {
-  const _RoomReadingCard({
-    super.key,
-    required this.roomCode,
-    required this.roomId,
-    required this.period,
-    required this.showWater,
-    this.currentElectricity,
-    this.currentWater,
-  });
-
-  final String roomCode;
-  final String roomId;
-  final DateTime period;
-  final bool showWater;
-  final MeterReading? currentElectricity;
-  final MeterReading? currentWater;
-
-  @override
-  ConsumerState<_RoomReadingCard> createState() => _RoomReadingCardState();
-}
-
-class _RoomReadingCardState extends ConsumerState<_RoomReadingCard> {
-  late final _elecCtrl = TextEditingController(
-      text: widget.currentElectricity?.readingValue.toString() ?? '');
-  late final _waterCtrl = TextEditingController(
-      text: widget.currentWater?.readingValue.toString() ?? '');
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _elecCtrl.dispose();
-    _waterCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    try {
-      final repo = ref.read(billingRepositoryProvider);
-      if (_elecCtrl.text.trim().isNotEmpty) {
-        final v = double.tryParse(_elecCtrl.text.trim());
-        if (v != null) {
-          await repo.saveMeterReading(
-            roomId: widget.roomId,
-            type: MeterType.electricity,
-            periodMonth: widget.period,
-            value: v,
-          );
-        }
-      }
-      if (widget.showWater && _waterCtrl.text.trim().isNotEmpty) {
-        final v = double.tryParse(_waterCtrl.text.trim());
-        if (v != null) {
-          await repo.saveMeterReading(
-            roomId: widget.roomId,
-            type: MeterType.water,
-            periodMonth: widget.period,
-            value: v,
-          );
-        }
-      }
-      ref.invalidate(meterReadingsProvider(widget.period));
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Đã lưu chỉ số phòng ${widget.roomCode}.')));
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(translateDbError(error))));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
+  final VoidCallback? onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 72,
-              child: Text('Phòng ${widget.roomCode}',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: _elecCtrl,
-                decoration: const InputDecoration(
-                    labelText: 'Chỉ số điện (kWh)', isDense: true),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-              ),
-            ),
-            if (widget.showWater) ...[
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _waterCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Chỉ số nước (m³)', isDense: true),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                ),
-              ),
-            ],
-            const SizedBox(width: 12),
-            _saving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : IconButton(
-                    icon: const Icon(AppIcons.save),
-                    tooltip: 'Lưu',
-                    onPressed: _save),
-          ],
-        ),
-      ),
+    final method = switch (property.waterBillingMethod) {
+      WaterBillingMethod.perPerson =>
+        'theo số người (${formatCurrency(property.waterPricePerPerson ?? 0)}/người/tháng)',
+      WaterBillingMethod.flatPerRoom =>
+        'khoán theo phòng (${formatCurrency(property.waterFlatPrice ?? 0)}/phòng/tháng)',
+      WaterBillingMethod.perM3 => 'theo đồng hồ',
+    };
+    return EmptyState(
+      icon: AppIcons.waterDrop,
+      title: 'Không cần nhập chỉ số nước',
+      message: 'Nhà trọ đang tính tiền nước $method, hóa đơn tự tính khi lập. '
+          'Muốn ghi đồng hồ nước từng phòng, đổi cách tính sang "theo m³".',
+      actionLabel: onOpenSettings == null ? null : 'Đổi cách tính nước',
+      onAction: onOpenSettings,
     );
   }
 }
@@ -378,6 +233,7 @@ class _InvoicesTabState extends ConsumerState<_InvoicesTab> {
                 periodMonth: widget.period,
               );
       ref.invalidate(invoicesForPeriodProvider(widget.period));
+      ref.invalidate(meterSheetProvider(widget.period));
       if (mounted) {
         await showDialog(
           context: context,

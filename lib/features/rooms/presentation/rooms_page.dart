@@ -18,6 +18,7 @@ import '../domain/room_filter.dart';
 import 'widgets/amenities_field.dart';
 import 'widgets/room_photos_dialog.dart';
 import 'widgets/room_spatial_view.dart';
+import 'widgets/room_status_summary.dart';
 import '../../../shared/widgets/workspace_motion.dart';
 
 enum _RoomView { spatial, cards, table }
@@ -189,6 +190,9 @@ class _RoomsPageState extends ConsumerState<RoomsPage> {
                             child: RoomSpatialView(
                               rooms: filtered,
                               initialRoomId: widget.initialRoomId,
+                              onOpen: (room) => context.go('/rooms/${room.id}'),
+                              detailsBuilder: (context, room) =>
+                                  RoomStatusSummary(roomId: room.id),
                               onPhotos: (room) =>
                                   _showPhotosDialog(context, room: room),
                               onEdit: canManage

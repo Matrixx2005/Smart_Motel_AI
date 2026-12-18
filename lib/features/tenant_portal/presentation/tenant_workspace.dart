@@ -6,6 +6,8 @@ import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/workspace_motion.dart';
 import '../../auth/application/auth_providers.dart';
+import '../../billing/application/payment_reminder_providers.dart';
+import '../../billing/domain/payment_reminder.dart';
 import '../../chat/presentation/tenant_chat_hub.dart';
 import '../../chat/application/chat_unread_providers.dart';
 import '../../tenants/domain/contract.dart';
@@ -21,6 +23,8 @@ import 'widgets/tenant_portal_property_info_card.dart';
 import 'widgets/tenant_portal_push_subscribe_button.dart';
 import 'widgets/tenant_portal_request_section.dart';
 import 'widgets/tenant_portal_services_section.dart';
+import 'widgets/tenant_invoice_dialog.dart';
+import 'widgets/tenant_payment_reminder.dart';
 
 class TenantWorkspace extends ConsumerStatefulWidget {
   const TenantWorkspace({
@@ -75,6 +79,80 @@ class _TenantWorkspaceState extends ConsumerState<TenantWorkspace> {
         _visited.add(index);
       });
 
+  /// Nhắc nhở đã bật lên kể từ lần đăng nhập này (widget được tạo lại theo
+  /// tài khoản + hợp đồng), để không bật lại mỗi lần tải lại dữ liệu.
+  final _announcedReminders = <String>{};
+  List<TenantPaymentReminder> _reminders = const [];
+
+  @override
+  void didUpdateWidget(TenantWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Sau khi tải lại dữ liệu (ví dụ vừa gửi biên lai) lấy lại nhắc nhở.
+    if (widget.contractId != null && widget.result != oldWidget.result) {
+      ref.invalidate(tenantPaymentRemindersProvider(widget.contractId!));
+    }
+  }
+
+  void _announce(List<TenantPaymentReminder> reminders) {
+    final contractId = widget.contractId;
+    final fresh =
+        reminders.where((r) => !_announcedReminders.contains(r.id)).toList();
+    if (contractId == null || fresh.isEmpty) return;
+    _announcedReminders.addAll(fresh.map((r) => r.id));
+    final unseen = reminders.where((r) => r.seenAt == null).map((r) => r.id);
+    ref
+        .read(paymentReminderRepositoryProvider)
+        .markSeen(contractId, unseen.toList())
+        .catchError((_) {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showReminders();
+    });
+  }
+
+  void _showReminders() {
+    final result = widget.result;
+    if (result == null || _reminders.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => TenantPaymentReminderDialog(
+        reminders: _reminders,
+        payment: widget.extras.payment,
+        roomCode: widget.roomCode,
+        contactPhone: result.property.contactPhone,
+        onPay: _payReminder,
+      ),
+    );
+  }
+
+  Future<void> _payReminder(TenantPaymentReminder reminder) async {
+    final result = widget.result;
+    final invoice =
+        result?.invoices.where((i) => i.id == reminder.invoiceId).firstOrNull;
+    if (result == null || invoice == null) {
+      _select(1);
+      return;
+    }
+    final extras = widget.extras;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => TenantInvoiceDialog(
+        invoice: invoice,
+        initialBankTransfer: true,
+        roomCode: widget.roomCode,
+        propertyName: result.property.name,
+        propertyAddress: result.property.address,
+        tenantNames: (extras.occupants.isNotEmpty
+                ? extras.occupants.map((o) => o.fullName)
+                : result.tenants.map((t) => t.fullName))
+            .join(', '),
+        payment: extras.payment,
+        occupantCount: extras.occupants.isEmpty ? 1 : extras.occupants.length,
+        showReceipts: true,
+      ),
+    );
+    if (mounted) await widget.onRefresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -95,6 +173,14 @@ class _TenantWorkspaceState extends ConsumerState<TenantWorkspace> {
             .when(
                 data: (count) => count, error: (_, __) => 0, loading: () => 0);
     final unread = roomUnread + groupUnread;
+    _reminders =
+        widget.contractId == null || widget.result?.settings.showBilling != true
+            ? const []
+            : ref
+                    .watch(tenantPaymentRemindersProvider(widget.contractId!))
+                    .valueOrNull ??
+                const [];
+    _announce(_reminders);
     final body = Column(
       children: [
         if (widget.selector != null)
@@ -293,6 +379,9 @@ class _TenantWorkspaceState extends ConsumerState<TenantWorkspace> {
     final showBilling = result.settings.showBilling;
     return switch (index) {
       0 => [
+          if (_reminders.isNotEmpty)
+            TenantPaymentReminderBanner(
+                reminders: _reminders, onOpen: _showReminders),
           _overviewCards(),
           LayoutBuilder(builder: (context, constraints) {
             final actions = [
@@ -331,6 +420,9 @@ class _TenantWorkspaceState extends ConsumerState<TenantWorkspace> {
           TenantPortalPropertyInfoCard(property: result.property),
         ],
       1 => [
+          if (_reminders.isNotEmpty)
+            TenantPaymentReminderBanner(
+                reminders: _reminders, onOpen: _showReminders),
           TenantPortalInvoicesSection(
             onChanged: widget.onRefresh,
             showTitle: false,

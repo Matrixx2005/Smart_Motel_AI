@@ -5,6 +5,7 @@ import '../../properties/application/property_providers.dart';
 import '../data/billing_repository.dart';
 import '../domain/invoice.dart';
 import '../domain/meter_reading.dart';
+import '../domain/meter_sheet.dart';
 import '../domain/meter_type.dart';
 import '../domain/property_rate.dart';
 
@@ -48,6 +49,30 @@ final meterReadingsProvider =
   return ref.watch(billingRepositoryProvider).fetchReadingsForPeriod(
         propertyId: property.id,
         periodMonth: normalizePeriod(periodMonth),
+      );
+});
+
+/// Bảng nhập chỉ số của kỳ (số đầu tự nối từ lần ghi trước).
+final meterSheetProvider = FutureProvider.autoDispose
+    .family<List<MeterSheetRow>, DateTime>((ref, periodMonth) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return [];
+  return ref.watch(billingRepositoryProvider).fetchMeterSheet(
+        propertyId: property.id,
+        periodMonth: normalizePeriod(periodMonth),
+      );
+});
+
+/// Thống kê tiêu thụ điện nước theo phòng/tháng.
+final meterUsageProvider = FutureProvider.autoDispose
+    .family<List<MeterUsage>, ({DateTime from, DateTime to})>(
+        (ref, range) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return [];
+  return ref.watch(billingRepositoryProvider).fetchMeterUsage(
+        propertyId: property.id,
+        from: normalizePeriod(range.from),
+        to: normalizePeriod(range.to),
       );
 });
 

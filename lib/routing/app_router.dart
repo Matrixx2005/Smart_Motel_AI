@@ -19,6 +19,7 @@ import '../features/properties/presentation/onboarding_page.dart';
 import '../features/properties/presentation/properties_page.dart';
 import '../features/reports/presentation/reports_page.dart';
 import '../features/rooms/presentation/rooms_page.dart';
+import '../features/rooms/presentation/room_detail_page.dart';
 import '../features/services/presentation/services_page.dart';
 import '../features/tenant_portal/presentation/tenant_portal_page.dart';
 import '../features/tenant_requests/presentation/tenant_requests_page.dart';
@@ -120,6 +121,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/rooms',
             builder: (context, state) =>
                 RoomsPage(initialRoomId: state.uri.queryParameters['room']),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (context, state) =>
+                    RoomDetailPage(roomId: state.pathParameters['id']!),
+              ),
+            ],
           ),
           GoRoute(
             path: '/tenants',

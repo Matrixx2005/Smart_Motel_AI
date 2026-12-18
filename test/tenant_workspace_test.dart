@@ -8,6 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:quan_li_nha_tro/core/theme/app_theme.dart';
 import 'package:quan_li_nha_tro/features/auth/application/auth_providers.dart';
+import 'package:quan_li_nha_tro/features/billing/application/payment_reminder_providers.dart';
+import 'package:quan_li_nha_tro/features/billing/data/payment_reminder_repository.dart';
+import 'package:quan_li_nha_tro/features/billing/domain/payment_info.dart';
+import 'package:quan_li_nha_tro/features/billing/domain/payment_reminder.dart';
 import 'package:quan_li_nha_tro/features/chat/data/chat_repository.dart';
 import 'package:quan_li_nha_tro/features/tenant_portal/application/tenant_portal_providers.dart';
 import 'package:quan_li_nha_tro/features/tenant_portal/data/tenant_portal_repository.dart';
@@ -72,8 +76,24 @@ class PortalFake extends TenantPortalRepository {
   }
 
   @override
-  Future<TenantPortalExtras> extras(String id) async =>
-      TenantPortalExtras.empty;
+  Future<TenantPortalExtras> extras(String id) async => payment == null
+      ? TenantPortalExtras.empty
+      : TenantPortalExtras(payment: payment);
+  PaymentInfo? payment;
+}
+
+class ReminderFake extends PaymentReminderRepository {
+  ReminderFake(this.items)
+      : super(SupabaseClient('https://example.invalid', 'k',
+            authOptions: const AuthClientOptions(autoRefreshToken: false)));
+  final List<TenantPaymentReminder> items;
+  final seen = <String>[];
+  @override
+  Future<List<TenantPaymentReminder>> forTenant(String contractId) async =>
+      items;
+  @override
+  Future<void> markSeen(String contractId, List<String> ids) async =>
+      seen.addAll(ids);
 }
 
 void main() {
@@ -92,8 +112,8 @@ void main() {
       final roboto = Directory('$sdk/bin/cache/artifacts/material_fonts')
           .listSync()
           .whereType<File>()
-          .firstWhere((file) =>
-              file.path.toLowerCase().endsWith('roboto-regular.ttf'));
+          .firstWhere(
+              (file) => file.path.toLowerCase().endsWith('roboto-regular.ttf'));
       for (final family in ['Roboto', 'Ahem']) {
         await (FontLoader(family)
               ..addFont(roboto.readAsBytes().then(ByteData.sublistView)))
@@ -103,7 +123,7 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester, PortalFake fake, Size size,
-      {double textScale = 1}) async {
+      {double textScale = 1, ReminderFake? reminders}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -111,6 +131,8 @@ void main() {
       overrides: [
         tenantPortalRepositoryProvider.overrideWithValue(fake),
         chatRepositoryProvider.overrideWithValue(FakeChat()),
+        paymentReminderRepositoryProvider
+            .overrideWithValue(reminders ?? ReminderFake(const [])),
         currentUserProvider.overrideWithValue(const User(
           id: 'tenant',
           appMetadata: {'tenant_account': true},
@@ -219,5 +241,48 @@ void main() {
     expect(find.text('Xem hóa đơn và thanh toán'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'a landlord reminder pops up on login with the bill and how to pay',
+      (tester) async {
+    final reminders = ReminderFake([
+      TenantPaymentReminder(
+        id: 'reminder',
+        invoiceId: 'invoice',
+        message: 'Bạn nộp giúp trước ngày 5 nhé',
+        createdAt: DateTime(2026, 12, 1, 9, 30),
+        periodMonth: DateTime(2026, 11),
+        dueDate: DateTime(2026, 11, 30),
+        total: 2750000,
+        paidAmount: 0,
+        remaining: 2750000,
+      )
+    ]);
+    final fake = PortalFake()
+      ..payment = const PaymentInfo(
+          bankName: 'Vietcombank',
+          accountNumber: '0123456789',
+          accountHolder: 'NGUYEN VAN A',
+          transferNote: '{room} {period}');
+    await open(tester, fake, const Size(390, 844), reminders: reminders);
+    expect(find.text('Bạn cần thanh toán hóa đơn'), findsOneWidget);
+    expect(find.text('“Bạn nộp giúp trước ngày 5 nhé”'), findsOneWidget);
+    expect(find.text('0123456789'), findsOneWidget);
+    expect(find.text('VIP6 Tháng 11/2026'), findsOneWidget);
+    expect(reminders.seen, ['reminder']);
+    await screenshot(tester, 'tenant_payment_reminder');
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn cần thanh toán hóa đơn'), findsNothing);
+    // The reminder stays visible on the home screen until the bill is paid.
+    expect(
+        find.byKey(const ValueKey('tenant-payment-reminder')), findsOneWidget);
+    await tester.tap(find.text('Xem & trả'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thanh toán & gửi biên lai'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('HÓA ĐƠN · Phòng VIP6'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

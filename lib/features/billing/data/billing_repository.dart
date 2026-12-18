@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../properties/domain/property.dart';
 import '../domain/invoice.dart';
 import '../domain/meter_reading.dart';
+import '../domain/meter_sheet.dart';
 import '../domain/meter_type.dart';
 import '../domain/property_rate.dart';
 
@@ -21,6 +22,21 @@ class InvoiceGenerationResult {
   final bool success;
   final String message;
 }
+
+/// Máy chủ chưa có phần lưu số đầu nhập tay; báo rõ thay vì lỗi kỹ thuật.
+class MeterSetupException implements Exception {
+  const MeterSetupException();
+  String get message =>
+      'Cần cập nhật hệ thống để lưu số đầu nhập tay. Hãy báo người quản trị.';
+  @override
+  String toString() => message;
+}
+
+bool _missingServerFeature(PostgrestException e) =>
+    e.code == 'PGRST202' ||
+    e.code == 'PGRST204' ||
+    e.code == '42883' ||
+    e.code == '42703';
 
 /// Số liệu tổng hợp cho Dashboard.
 class DashboardStats {
@@ -164,21 +180,166 @@ class BillingRepository {
   /// Ghi/sửa chỉ số của một phòng trong một kỳ. `(room_id, meter_type,
   /// period_month)` là duy nhất nên dùng `.upsert()` — nhập lại chỉ số
   /// cùng phòng/tháng sẽ tự cập nhật thay vì báo lỗi trùng.
+  ///
+  /// [startValue] là số đầu kỳ nhập tay (phòng mới, thay đồng hồ); để `null`
+  /// thì số đầu tự lấy từ số cuối của lần ghi gần nhất trước kỳ.
   Future<void> saveMeterReading({
     required String roomId,
     required MeterType type,
     required DateTime periodMonth,
     required double value,
+    double? startValue,
+    bool clearStart = false,
   }) async {
-    await _client.from('meter_readings').upsert(
-      {
-        'room_id': roomId,
-        'meter_type': type.dbValue,
-        'period_month': _dateOnly(periodMonth),
-        'reading_value': value,
-      },
-      onConflict: 'room_id,meter_type,period_month',
+    try {
+      await _client.from('meter_readings').upsert(
+        {
+          'room_id': roomId,
+          'meter_type': type.dbValue,
+          'period_month': _dateOnly(periodMonth),
+          'reading_value': value,
+          // Chỉ gửi số đầu khi có (hoặc cần xóa số nhập tay cũ), để vẫn lưu
+          // được trên máy chủ chưa có cột này.
+          if (startValue != null || clearStart) 'start_value': startValue,
+        },
+        onConflict: 'room_id,meter_type,period_month',
+      );
+    } on PostgrestException catch (e) {
+      if (_missingServerFeature(e)) throw const MeterSetupException();
+      rethrow;
+    }
+  }
+
+  /// Bảng nhập chỉ số của kỳ: phòng đang thuê, số đầu (số cuối lần trước) và
+  /// số cuối đã lưu (`meter_entry_sheet`).
+  Future<List<MeterSheetRow>> fetchMeterSheet({
+    required String propertyId,
+    required DateTime periodMonth,
+  }) async {
+    try {
+      final rows = await _client.rpc('meter_entry_sheet', params: {
+            'p_property_id': propertyId,
+            'p_period': _dateOnly(periodMonth),
+          }) as List? ??
+          const [];
+      return [
+        for (final row in rows)
+          MeterSheetRow.fromJson(Map<String, dynamic>.from(row as Map)),
+      ];
+    } on PostgrestException catch (e) {
+      if (!_missingServerFeature(e)) rethrow;
+      return _readMeterSheet(propertyId, periodMonth);
+    }
+  }
+
+  Future<List<MeterSheetRow>> _readMeterSheet(
+      String propertyId, DateTime periodMonth) async {
+    final period = DateTime(periodMonth.year, periodMonth.month, 1);
+    final monthEnd = DateTime(period.year, period.month + 1, 0);
+    final results = await Future.wait<List>([
+      _client
+          .from('rooms')
+          .select('id,code,floor')
+          .eq('property_id', propertyId)
+          .isFilter('deleted_at', null),
+      _client
+          .from('contracts')
+          .select('room_id,status,start_date,ended_at,rooms!inner(property_id)')
+          .eq('rooms.property_id', propertyId)
+          .lte('start_date', _dateOnly(monthEnd)),
+      _client
+          .from('invoices')
+          .select('room_id,status,rooms!inner(property_id)')
+          .eq('rooms.property_id', propertyId)
+          .eq('period_month', _dateOnly(period))
+          .not('status', 'in', '(draft,void)'),
+      _readMeterRows(propertyId, upTo: period),
+    ]);
+    final withContract = <String>{
+      for (final c in results[1])
+        if (c['status'] == 'active' ||
+            (c['ended_at'] != null &&
+                !DateTime.parse(c['ended_at'] as String).isBefore(period)))
+          c['room_id'] as String,
+    };
+    return buildMeterSheet(
+      period: period,
+      rooms: [
+        for (final r in results[0])
+          (
+            id: r['id'] as String,
+            code: r['code'] as String,
+            floor: (r['floor'] as num?)?.toInt()
+          ),
+      ],
+      roomsWithContract: withContract,
+      lockedRooms: {for (final i in results[2]) i['room_id'] as String},
+      readings: results[3].cast<RawMeterReading>(),
     );
+  }
+
+  Future<List<RawMeterReading>> _readMeterRows(String propertyId,
+      {required DateTime upTo}) async {
+    final out = <RawMeterReading>[];
+    for (var offset = 0;; offset += 1000) {
+      final rows = await _client
+          .from('meter_readings')
+          .select('*, rooms!inner(property_id)')
+          .eq('rooms.property_id', propertyId)
+          .lte('period_month', _dateOnly(upTo))
+          .order('id')
+          .range(offset, offset + 999);
+      out.addAll((rows as List).map((r) =>
+          RawMeterReading.fromJson(Map<String, dynamic>.from(r as Map))));
+      if (rows.length < 1000) return out;
+    }
+  }
+
+  /// Tiêu thụ và thành tiền theo phòng/tháng trong [from]..[to] (tối đa 24
+  /// tháng) (`meter_usage_report`).
+  Future<List<MeterUsage>> fetchMeterUsage({
+    required String propertyId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    try {
+      final rows = await _client.rpc('meter_usage_report', params: {
+            'p_property_id': propertyId,
+            'p_from': _dateOnly(from),
+            'p_to': _dateOnly(to),
+          }) as List? ??
+          const [];
+      return [
+        for (final row in rows)
+          MeterUsage.fromJson(Map<String, dynamic>.from(row as Map)),
+      ];
+    } on PostgrestException catch (e) {
+      if (!_missingServerFeature(e)) rethrow;
+      final results = await Future.wait<List>([
+        _client.from('rooms').select('id,code').eq('property_id', propertyId),
+        _client
+            .from('property_rates')
+            .select('meter_type,unit_price,effective_from')
+            .eq('property_id', propertyId),
+        _readMeterRows(propertyId, upTo: to),
+      ]);
+      return buildMeterUsage(
+        from: from,
+        to: to,
+        roomCodes: {
+          for (final r in results[0]) r['id'] as String: r['code'] as String
+        },
+        rates: [
+          for (final r in results[1])
+            (
+              type: MeterType.fromDb(r['meter_type'] as String),
+              price: _asInt(r['unit_price']),
+              effectiveFrom: DateTime.parse(r['effective_from'] as String),
+            ),
+        ],
+        readings: results[2].cast<RawMeterReading>(),
+      );
+    }
   }
 
   // -------------------------------------------------------------

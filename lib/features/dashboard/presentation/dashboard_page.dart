@@ -17,6 +17,7 @@ import '../../tenants/presentation/widgets/contract_expiry_notice.dart';
 import '../../tenant_requests/presentation/widgets/tenant_request_overview.dart';
 import 'widgets/dashboard_insights.dart';
 import '../../rooms/presentation/widgets/room_spatial_view.dart';
+import '../../rooms/presentation/widgets/room_status_summary.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -169,10 +170,10 @@ class DashboardPage extends ConsumerWidget {
                               RoomSpatialView(
                                 rooms: rooms.valueOrNull!,
                                 compact: true,
-                                onOpen: (room) => context.go(Uri(
-                                        path: '/rooms',
-                                        queryParameters: {'room': room.id})
-                                    .toString()),
+                                onOpen: (room) =>
+                                    context.go('/rooms/${room.id}'),
+                                detailsBuilder: (context, room) =>
+                                    RoomStatusSummary(roomId: room.id),
                               ),
                               const SizedBox(height: 24),
                             ],

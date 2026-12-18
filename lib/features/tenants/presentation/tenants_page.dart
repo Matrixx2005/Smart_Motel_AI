@@ -32,6 +32,7 @@ import 'widgets/contract_expiry_notice.dart';
 import 'widgets/contract_signature_dialog.dart';
 import 'widgets/deposit_dialog.dart';
 import 'widgets/renew_contract_dialog.dart';
+import 'widgets/remove_contract_tenants.dart';
 import 'widgets/tenant_accounts_dialog.dart';
 import 'widgets/assign_tenant_dialog.dart';
 import 'widgets/occupant_editor.dart';
@@ -741,6 +742,15 @@ class _ContractsTab extends ConsumerWidget {
                                   label: const Text('Kết thúc hợp đồng'),
                                 ),
                               ],
+                              if (!isActive && removableTenants(c).isNotEmpty)
+                                OutlinedButton.icon(
+                                  key: ValueKey('remove-tenants-${c.id}'),
+                                  onPressed: () =>
+                                      showRemoveContractTenantsDialog(
+                                          context, ref, c),
+                                  icon: const Icon(AppIcons.personRemove),
+                                  label: const Text('Xóa người thuê'),
+                                ),
                             ],
                           ],
                         ),
@@ -830,38 +840,50 @@ class _ContractsTab extends ConsumerWidget {
     final today = contractCalendarDay(DateTime.now());
     DateTime endDate =
         contract.startDate.isAfter(today) ? contract.startDate : today;
+    final removable = removableTenants(contract);
+    var toRemove = {for (final t in removable) t.tenantId};
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           title: Text('Kết thúc hợp đồng phòng ${contract.roomCode}?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Phòng sẽ tự chuyển về trạng thái "Trống". Mọi người đang ở sẽ được ghi ngày chuyển ra và thu hồi quyền đăng nhập vào hợp đồng này. Hồ sơ người thuê và hóa đơn vẫn được giữ.',
-              ),
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: endDate,
-                    firstDate: contract.startDate,
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                  );
-                  if (picked != null) setState(() => endDate = picked);
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Ngày kết thúc',
-                    border: OutlineInputBorder(),
-                  ),
-                  child: Text(_dateFormat.format(endDate)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Phòng sẽ tự chuyển về trạng thái "Trống". Mọi người đang ở sẽ được ghi ngày chuyển ra và thu hồi quyền đăng nhập vào hợp đồng này. Hồ sơ người thuê và hóa đơn vẫn được giữ.',
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                InkWell(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: endDate,
+                      firstDate: contract.startDate,
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (picked != null) setState(() => endDate = picked);
+                  },
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Ngày kết thúc',
+                      border: OutlineInputBorder(),
+                    ),
+                    child: Text(_dateFormat.format(endDate)),
+                  ),
+                ),
+                if (removable.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  TenantRemovalPicker(
+                    tenants: removable,
+                    selected: toRemove,
+                    onChanged: (v) => setState(() => toRemove = v),
+                  ),
+                ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -886,11 +908,15 @@ class _ContractsTab extends ConsumerWidget {
           .endContract(contractId: contract.id, endedAt: endDate);
       ref.invalidate(contractsProvider);
       ref.invalidate(roomsProvider);
+      final removal =
+          toRemove.isEmpty ? null : await removeTenants(ref, toRemove);
       if (context.mounted) {
+        final removed = removal == null ? '' : removalSummary(removal);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(cleaned
-                ? 'Đã kết thúc hợp đồng, ghi ngày chuyển ra và thu hồi quyền tài khoản của người thuê.'
-                : 'Đã kết thúc hợp đồng. Chưa ghi được ngày chuyển ra hoặc thu hồi quyền cho một số người; họ vẫn bị chặn truy cập vì hợp đồng đã kết thúc.')));
+            content: Text((cleaned
+                    ? 'Đã kết thúc hợp đồng, ghi ngày chuyển ra và thu hồi quyền tài khoản của người thuê'
+                    : 'Đã kết thúc hợp đồng. Chưa ghi được ngày chuyển ra hoặc thu hồi quyền cho một số người; họ vẫn bị chặn truy cập vì hợp đồng đã kết thúc') +
+                (removed.isEmpty ? '.' : '; $removed.'))));
       }
     } catch (error) {
       if (context.mounted) {

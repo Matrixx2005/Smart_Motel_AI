@@ -34,7 +34,9 @@
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_tenant_accounts": [
     "release_finance.sql",
@@ -48,7 +50,9 @@
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_release_finance": [
     "management_fixes.sql",
@@ -61,7 +65,9 @@
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_management_fixes": [
     "property_creation_fix.sql",
@@ -73,7 +79,9 @@
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "functions": [
     "tenant-accounts",
@@ -91,7 +99,9 @@
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_property_contract_fix": [
     "tenant_registry_fix.sql",
@@ -101,28 +111,45 @@
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_invoice_transfer_receipts": [
     "tenant_chat.sql",
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_tenant_chat": [
     "messaging_reliability.sql",
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_messaging_reliability": [
     "in_app_notifications.sql",
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
   ],
   "upgrade_from_in_app_notifications": [
     "group_chat.sql",
-    "tenant_portal_user_features.sql"
+    "tenant_portal_user_features.sql",
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
+  ],
+  "upgrade_from_tenant_portal_user_features": [
+    "payment_reminders.sql",
+    "meter_start_readings.sql"
+  ],
+  "upgrade_from_payment_reminders": [
+    "meter_start_readings.sql"
   ]
 }

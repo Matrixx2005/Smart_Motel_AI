@@ -18,6 +18,7 @@ class RoomSpatialView extends StatefulWidget {
     this.onOpen,
     this.onEdit,
     this.onPhotos,
+    this.detailsBuilder,
     this.compact = false,
   });
 
@@ -26,6 +27,10 @@ class RoomSpatialView extends StatefulWidget {
   final ValueChanged<Room>? onOpen;
   final ValueChanged<Room>? onEdit;
   final ValueChanged<Room>? onPhotos;
+
+  /// Extra live details (payment, occupants...) shown under the rent of the
+  /// selected room. Kept as a slot so this view stays free of data access.
+  final Widget Function(BuildContext context, Room room)? detailsBuilder;
   final bool compact;
 
   @override
@@ -240,12 +245,13 @@ class _RoomSpatialViewState extends State<RoomSpatialView> {
                   onOpen: widget.onOpen,
                   onEdit: widget.onEdit,
                   onPhotos: widget.onPhotos,
+                  extra: widget.detailsBuilder?.call(context, selected),
                 );
           if (sideBySide) {
             return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: scene),
               const SizedBox(width: 24),
-              SizedBox(width: 220, child: details),
+              SizedBox(width: 248, child: details),
             ]);
           }
           return Column(
@@ -271,9 +277,14 @@ AppSemanticColor _statusColor(RoomStatus status) => switch (status) {
 
 class _SpatialRoomDetails extends StatelessWidget {
   const _SpatialRoomDetails(
-      {required this.room, this.onOpen, this.onEdit, this.onPhotos});
+      {required this.room,
+      this.onOpen,
+      this.onEdit,
+      this.onPhotos,
+      this.extra});
 
   final Room room;
+  final Widget? extra;
   final ValueChanged<Room>? onOpen, onEdit, onPhotos;
 
   @override
@@ -294,11 +305,12 @@ class _SpatialRoomDetails extends StatelessWidget {
           const SizedBox(height: 18),
           Text(room.floor == null ? 'Chưa ghi tầng' : 'Tầng ${room.floor}',
               style: TextStyle(color: context.colors.textSecondary)),
-          if (room.areaM2 != null) ...[
-            const SizedBox(height: 7),
-            Text('${room.areaM2!.toStringAsFixed(1)} m²',
-                style: TextStyle(color: context.colors.textSecondary)),
-          ],
+          const SizedBox(height: 7),
+          Text(
+              room.areaM2 == null
+                  ? 'Chưa ghi diện tích'
+                  : 'Diện tích ${room.areaM2!.toStringAsFixed(1)} m²',
+              style: TextStyle(color: context.colors.textSecondary)),
           const SizedBox(height: 20),
           Text(formatCurrency(room.baseRent),
               style:
@@ -306,6 +318,10 @@ class _SpatialRoomDetails extends StatelessWidget {
           Text('/ tháng',
               style:
                   TextStyle(color: context.colors.textSecondary, fontSize: 12)),
+          if (extra != null) ...[
+            const SizedBox(height: 8),
+            extra!,
+          ],
           if (room.amenities.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(room.amenities.join(' · '),
