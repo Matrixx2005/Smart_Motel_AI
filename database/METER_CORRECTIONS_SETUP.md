@@ -39,3 +39,19 @@ select to_regprocedure('public.correct_meter_reading(uuid,meter_type,date,numeri
 ```
 
 Cả ba cột phải khác `null`.
+
+## Sửa trực tiếp trên bảng nhập (`meter_entry_edits.sql`)
+
+Chạy sau `meter_corrections.sql`.
+
+- Số đầu và số cuối của mọi tháng đã lưu đều sửa được ngay trên bảng nhập.
+  Số cuối tháng trước vẫn tự thành số đầu tháng sau; sửa số đầu thì lưu thành
+  số đầu nhập tay, đặt lại bằng số cuối tháng trước thì quay về tự nối.
+- Sửa số đã lưu phải ghi lý do; mỗi lần sửa vào nhật ký và dòng hiện nhãn
+  "Đã chỉnh sửa" (di chuột để xem lý do, người sửa, ngày sửa).
+- Mọi thành viên được sửa chỉ số chưa dùng trong hóa đơn. Chỉ số đã dùng trong
+  hóa đơn phát hành (kỳ đó, hoặc kỳ sau lấy số đầu từ số này) chỉ chủ trọ sửa
+  được; app hỏi xác nhận và các hóa đơn đó được tính lại.
+- `meter_entry_sheet` trả thêm `correction_count` và `last_correction`.
+
+Kiểm tra: `select position('correction_count' in pg_get_functiondef('public.meter_entry_sheet(uuid,date)'::regprocedure)) > 0;` phải là `true`.

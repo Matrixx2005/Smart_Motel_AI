@@ -18,6 +18,23 @@ String formatMeter(double? value) {
       .replaceFirst(RegExp(r'\.$'), '');
 }
 
+/// Lần chỉnh sửa gần nhất của một chỉ số đã lưu.
+class MeterEditNote {
+  const MeterEditNote(
+      {required this.reason, required this.by, required this.at});
+  final String reason, by;
+  final DateTime at;
+
+  static MeterEditNote? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return MeterEditNote(
+      reason: json['reason'] as String? ?? '',
+      by: json['by'] as String? ?? '',
+      at: (_day(json['created_at']) ?? DateTime(1970)).toLocal(),
+    );
+  }
+}
+
 /// Một đồng hồ (điện hoặc nước) của một phòng trong kỳ đang nhập.
 class MeterSheetCell {
   const MeterSheetCell({
@@ -26,6 +43,8 @@ class MeterSheetCell {
     this.manualStart,
     this.previousValue,
     this.previousPeriod,
+    this.editCount = 0,
+    this.lastEdit,
   });
 
   final MeterType type;
@@ -39,6 +58,10 @@ class MeterSheetCell {
   /// Số cuối của lần ghi gần nhất trước kỳ, và kỳ của lần ghi đó.
   final double? previousValue;
   final DateTime? previousPeriod;
+
+  /// Số lần chỉ số này đã được chỉnh sửa sau khi lưu, và lần gần nhất.
+  final int editCount;
+  final MeterEditNote? lastEdit;
 
   /// Số đầu thực tế dùng để tính tiền.
   double? get start => manualStart ?? previousValue;
@@ -54,6 +77,8 @@ class MeterSheetCell {
         manualStart: _num(json['start_value']),
         previousValue: _num(json['previous_value']),
         previousPeriod: _day(json['previous_period']),
+        editCount: _num(json['correction_count'])?.round() ?? 0,
+        lastEdit: MeterEditNote.fromJson(json['last_correction']),
       );
 }
 

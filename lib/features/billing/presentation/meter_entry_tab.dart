@@ -10,11 +10,15 @@ import '../../../core/utils/user_error.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../members/application/member_providers.dart';
 import '../application/billing_providers.dart';
+import '../domain/meter_correction.dart';
 import '../domain/meter_sheet.dart';
 import '../domain/meter_type.dart';
 import 'widgets/meter_correction_dialog.dart';
 
 String _month(DateTime d) => 'T${d.month}/${d.year}';
+
+String _when(DateTime d) => '${d.day.toString().padLeft(2, '0')}/'
+    '${d.month.toString().padLeft(2, '0')}/${d.year}';
 
 double? parseMeter(String text) {
   final t = text.trim().replaceAll(' ', '').replaceAll(',', '.');
@@ -27,51 +31,72 @@ enum _Filter { all, missing, check }
 
 /// Trạng thái đang gõ của một phòng.
 class _Draft {
-  _Draft(MeterSheetCell cell)
-      : end = TextEditingController(text: _text(cell.currentValue)),
-        start = TextEditingController(text: _text(cell.manualStart)),
-        manual = cell.manualStart != null || cell.previousValue == null;
+  _Draft(MeterSheetCell cell) {
+    reset(cell);
+  }
 
-  final TextEditingController end;
-  final TextEditingController start;
+  final end = TextEditingController();
+  final start = TextEditingController();
+  final reason = TextEditingController();
   final focus = FocusNode();
-  bool manual;
   String? saveError;
-
-  /// Lưu bị chặn vì chỉ số đã dùng trong một hóa đơn phát hành (thường là
-  /// hóa đơn kỳ sau) — chủ trọ phải mở khóa để sửa.
-  bool frozen = false;
 
   static String _text(double? v) => v == null ? '' : formatMeter(v);
 
   void reset(MeterSheetCell cell) {
     end.text = _text(cell.currentValue);
-    start.text = _text(cell.manualStart);
-    manual = cell.manualStart != null || cell.previousValue == null;
+    // Số đầu luôn hiện: số đã dùng (nhập tay hoặc số cuối lần ghi trước).
+    start.text = _text(cell.start);
+    reason.clear();
     saveError = null;
-    frozen = false;
   }
 
   void dispose() {
     end.dispose();
     start.dispose();
+    reason.dispose();
     focus.dispose();
   }
 }
 
 /// Kết quả kiểm tra một dòng đang nhập.
 class _Check {
-  const _Check({this.start, this.end, this.error, this.dirty = false});
+  const _Check({
+    this.start,
+    this.end,
+    this.error,
+    this.reasonError,
+    this.dirty = false,
+    this.edit = false,
+    this.editable = true,
+  });
   final double? start, end;
   final String? error;
+
+  /// Sửa số đã lưu mà chưa ghi lý do.
+  final String? reasonError;
+
+  /// Có thay đổi chưa lưu.
   final bool dirty;
+
+  /// Thay đổi một chỉ số ĐÃ LƯU (cần lý do, được ghi nhật ký).
+  final bool edit;
+
+  /// Người dùng được sửa dòng này.
+  final bool editable;
+
+  bool get blocked => error != null || reasonError != null;
+
   double? get consumption =>
       start == null || end == null || end! < start! ? null : end! - start!;
 }
 
 /// Nhập chỉ số một loại đồng hồ (điện hoặc nước) cho cả nhà trọ trong kỳ.
-/// Số đầu tự lấy từ số cuối lần ghi trước; chỉ nhập tay khi phòng mới hoặc
-/// thay đồng hồ.
+///
+/// Số cuối lần ghi trước tự thành số đầu kỳ này, nhưng vẫn sửa được (lưu
+/// thành số đầu nhập tay). Sửa số đã lưu, của tháng nào cũng được, phải ghi lý
+/// do; dòng đó được đánh dấu "Đã chỉnh sửa". Chỉ số đã dùng trong hóa đơn phát
+/// hành chỉ chủ trọ sửa được, và các hóa đơn liên quan được tính lại.
 class MeterEntryTab extends ConsumerStatefulWidget {
   const MeterEntryTab({
     super.key,
@@ -108,84 +133,244 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
   _Draft _draft(MeterSheetRow row) =>
       _drafts.putIfAbsent(row.roomId, () => _Draft(row.cell(widget.type)));
 
-  _Check _check(MeterSheetRow row) {
+  _Check _check(MeterSheetRow row, {required bool isOwner}) {
     final cell = row.cell(widget.type);
     final d = _draft(row);
-    final end = parseMeter(d.end.text);
-    final start = d.manual ? parseMeter(d.start.text) : cell.previousValue;
-    final endChanged = d.end.text.trim().isNotEmpty && end != cell.currentValue;
-    final manualStart = d.manual ? start : null;
-    final startChanged =
-        d.end.text.trim().isNotEmpty && manualStart != cell.manualStart;
-    final dirty = !row.locked && (endChanged || startChanged);
+    final editable = !row.locked || isOwner;
+    final endText = d.end.text.trim(), startText = d.start.text.trim();
+    final end = parseMeter(endText);
+    final start = parseMeter(startText);
+    final saved = cell.currentValue != null;
+
+    final bool dirty;
+    if (!editable) {
+      dirty = false;
+    } else if (saved) {
+      dirty = end != cell.currentValue || start != cell.start;
+    } else {
+      dirty = endText.isNotEmpty;
+    }
+    final edit = saved && dirty;
+
     String? error;
-    if (d.end.text.trim().isNotEmpty && end == null) {
+    if (endText.isNotEmpty && end == null) {
       error = 'Số cuối không hợp lệ';
-    } else if (d.manual && d.start.text.trim().isNotEmpty && start == null) {
+    } else if (startText.isNotEmpty && start == null) {
       error = 'Số đầu không hợp lệ';
+    } else if (edit && end == null) {
+      error = 'Cần nhập số cuối';
     } else if (end != null && start == null) {
       error = 'Cần nhập số đầu kỳ';
     } else if (end != null && start != null && end < start) {
       error = 'Số cuối nhỏ hơn số đầu';
     }
+    final reason = d.reason.text.trim();
+    final reasonError = !edit
+        ? null
+        : reason.length < 3
+            ? 'Cần ghi lý do chỉnh sửa'
+            : reason.length > 300
+                ? 'Lý do tối đa 300 ký tự'
+                : null;
     return _Check(
-        start: start, end: end, error: error ?? d.saveError, dirty: dirty);
+      start: start,
+      end: end,
+      error: error ?? d.saveError,
+      reasonError: reasonError,
+      dirty: dirty,
+      edit: edit,
+      editable: editable,
+    );
   }
 
-  Future<void> _saveAll(List<MeterSheetRow> rows) async {
+  /// Số đầu cần lưu: `null` khi bằng số cuối lần ghi trước (giữ tự nối).
+  double? _startToSave(MeterSheetCell cell, double? start) =>
+      cell.previousValue != null && start == cell.previousValue ? null : start;
+
+  Future<void> _saveAll(List<MeterSheetRow> rows, bool isOwner) async {
     final targets = [
       for (final row in rows)
-        if (_check(row) case final c when c.dirty && c.error == null) (row, c),
+        if (_check(row, isOwner: isOwner) case final c
+            when c.dirty && !c.blocked)
+          (row, c),
     ];
     if (targets.isEmpty) return;
     setState(() => _saving = true);
     final repo = ref.read(billingRepositoryProvider);
-    var ok = 0;
-    for (final (row, c) in targets) {
+    var created = 0, edited = 0, failed = 0;
+
+    // 1. Chỉ số mới: lưu thẳng.
+    for (final (row, c) in targets.where((t) => !t.$2.edit)) {
       final d = _draft(row);
+      final cell = row.cell(widget.type);
       try {
         await repo.saveMeterReading(
           roomId: row.roomId,
           type: widget.type,
           periodMonth: widget.period,
           value: c.end!,
-          startValue: d.manual ? c.start : null,
-          clearStart: !d.manual && row.cell(widget.type).manualStart != null,
+          startValue: _startToSave(cell, c.start),
         );
         d.saveError = null;
-        d.frozen = false;
-        ok++;
+        created++;
       } catch (error) {
         d.saveError = translateDbError(error);
-        d.frozen = d.saveError!.contains('hóa đơn phát hành');
+        failed++;
       }
     }
-    ref.invalidate(meterSheetProvider(widget.period));
-    ref.invalidate(meterReadingsProvider(widget.period));
-    ref.invalidate(meterUsageProvider);
+
+    // 2. Sửa số đã lưu: xem trước ảnh hưởng tới hóa đơn, hỏi lại nếu có.
+    final edits = targets.where((t) => t.$2.edit).toList();
+    final previews = <(MeterSheetRow, _Check, MeterCorrectionResult)>[];
+    for (final (row, c) in edits) {
+      try {
+        previews.add((
+          row,
+          c,
+          await repo.correctMeterReading(
+            roomId: row.roomId,
+            type: widget.type,
+            periodMonth: widget.period,
+            startValue: c.start,
+            endValue: c.end!,
+          )
+        ));
+      } catch (error) {
+        _draft(row).saveError = translateDbError(error);
+        failed++;
+      }
+    }
+    final touching = [
+      for (final p in previews)
+        if (p.$3.invoices.isNotEmpty) p,
+    ];
+    var confirmed = true;
+    if (touching.isNotEmpty && mounted) {
+      // Đang chờ người dùng quyết định: không hiện vòng xoay phía sau.
+      setState(() => _saving = false);
+      confirmed = await _confirmInvoiceChanges(touching);
+      if (!mounted) return;
+      setState(() => _saving = true);
+    }
+    if (confirmed) {
+      for (final (row, c, _) in previews) {
+        final d = _draft(row);
+        try {
+          await repo.correctMeterReading(
+            roomId: row.roomId,
+            type: widget.type,
+            periodMonth: widget.period,
+            startValue: c.start,
+            endValue: c.end!,
+            reason: d.reason.text.trim(),
+            apply: true,
+          );
+          d.saveError = null;
+          edited++;
+        } catch (error) {
+          d.saveError = translateDbError(error);
+          failed++;
+        }
+      }
+    }
+
+    if (created + edited > 0) refreshAfterMeterCorrection(ref);
     if (!mounted) return;
     setState(() => _saving = false);
-    final failed = targets.length - ok;
+    final type = widget.type.label.toLowerCase();
+    final parts = [
+      if (created > 0) 'Đã lưu chỉ số $type $created phòng',
+      if (edited > 0) 'đã chỉnh sửa $edited phòng',
+      if (!confirmed) 'chưa lưu phần chỉnh sửa',
+      if (failed > 0) '$failed phòng chưa lưu được — xem dòng báo đỏ',
+    ];
+    if (parts.isEmpty) return;
+    final text = parts.join(', ');
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(failed == 0
-            ? 'Đã lưu chỉ số ${widget.type.label.toLowerCase()} $ok phòng.'
-            : 'Đã lưu $ok phòng, $failed phòng chưa lưu được — xem dòng báo đỏ.')));
+        content: Text('${text[0].toUpperCase()}${text.substring(1)}.')));
   }
 
-  Future<void> _unlock(MeterSheetRow row) async {
-    final d = _draft(row);
-    final check = _check(row);
-    final saved = await showMeterCorrectionDialog(
-      context,
-      roomId: row.roomId,
-      roomCode: row.roomCode,
-      type: widget.type,
-      period: widget.period,
-      cell: row.cell(widget.type),
-      initialStart: d.frozen ? check.start : null,
-      initialEnd: d.frozen ? check.end : null,
+  Future<bool> _confirmInvoiceChanges(
+      List<(MeterSheetRow, _Check, MeterCorrectionResult)> items) async {
+    final unit = widget.type.unit;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final muted =
+            TextStyle(color: context.colors.textSecondary, fontSize: 12);
+        return AlertDialog(
+          title: const Text('Chỉnh sửa sẽ tính lại hóa đơn'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                      'Tiền ${widget.type.label.toLowerCase()} của các hóa đơn '
+                      'dưới đây được tính lại theo chỉ số mới; khoản đã thu giữ '
+                      'nguyên. Người thuê thấy số tiền mới ngay.',
+                      style: const TextStyle(fontSize: 13)),
+                  const SizedBox(height: 12),
+                  for (final (row, _, p) in items)
+                    for (final inv in p.invoices)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: context.colors.border),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(
+                                child: Text(
+                                    'Phòng ${row.roomCode} · Hóa đơn '
+                                    '${_month(inv.periodMonth)}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w600)),
+                              ),
+                              Text(
+                                  inv.difference >= 0
+                                      ? '+${formatCurrency(inv.difference)}'
+                                      : '−${formatCurrency(-inv.difference)}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700)),
+                            ]),
+                            const SizedBox(height: 4),
+                            Text(
+                                '${formatMeter(inv.oldQuantity)} → '
+                                '${formatMeter(inv.newQuantity)} $unit · Tổng '
+                                '${formatCurrency(inv.oldTotal)} → '
+                                '${formatCurrency(inv.newTotal)}',
+                                style: muted),
+                            Text(
+                                'Đã thu ${formatCurrency(inv.paidAmount)} · '
+                                'Còn phải thu ${formatCurrency(inv.remaining)}',
+                                style: muted),
+                          ],
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Hủy')),
+            FilledButton(
+                key: const ValueKey('meter-edit-confirm'),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Lưu và tính lại')),
+          ],
+        );
+      },
     );
-    if (saved && mounted) setState(() => d.reset(row.cell(widget.type)));
+    return ok == true;
   }
 
   void _discard(List<MeterSheetRow> rows) => setState(() {
@@ -196,6 +381,7 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
 
   @override
   Widget build(BuildContext context) {
+    final isOwner = ref.watch(isOwnerProvider);
     // Dữ liệu mới về (sau khi lưu/tải lại): đồng bộ những dòng không còn
     // thay đổi dở. Làm trong listener để không sửa ô nhập giữa lúc dựng.
     ref.listen(meterSheetProvider(widget.period), (_, next) {
@@ -204,7 +390,9 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
       setState(() {
         for (final row in rows) {
           final d = _drafts[row.roomId];
-          if (d != null && !_check(row).dirty && d.saveError == null) {
+          if (d != null &&
+              d.saveError == null &&
+              !_check(row, isOwner: isOwner).dirty) {
             d.reset(row.cell(widget.type));
           }
         }
@@ -228,22 +416,30 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
                     'Tạo hợp đồng cho thuê trước để nhập chỉ số ${widget.type.label.toLowerCase()}.',
               );
             }
-            return _buildSheet(context, rows);
+            return _buildSheet(context, rows, isOwner);
           },
         );
   }
 
-  Widget _buildSheet(BuildContext context, List<MeterSheetRow> rows) {
-    final checks = {for (final r in rows) r.roomId: _check(r)};
+  Widget _buildSheet(
+      BuildContext context, List<MeterSheetRow> rows, bool isOwner) {
+    final checks = {
+      for (final r in rows) r.roomId: _check(r, isOwner: isOwner)
+    };
     final recorded = rows
         .where((r) =>
             checks[r.roomId]!.end != null ||
             r.cell(widget.type).currentValue != null)
         .length;
     final missing = rows.where((r) => checks[r.roomId]!.end == null).toList();
-    final problems =
-        rows.where((r) => checks[r.roomId]!.error != null).toList();
+    final problems = rows
+        .where((r) =>
+            checks[r.roomId]!.error != null ||
+            checks[r.roomId]!.reasonError != null)
+        .toList();
     final dirty = rows.where((r) => checks[r.roomId]!.dirty).toList();
+    final needReason =
+        dirty.where((r) => checks[r.roomId]!.reasonError != null).length;
     final total =
         checks.values.fold<double>(0, (s, c) => s + (c.consumption ?? 0));
     final query = _search.text.trim().toLowerCase();
@@ -256,7 +452,6 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
         if (query.isEmpty || r.roomCode.toLowerCase().contains(query)) r,
     ];
     final unit = widget.type.unit;
-    final isOwner = ref.watch(isOwnerProvider);
     final isElectric = widget.type == MeterType.electricity;
     final accent = isElectric ? context.colors.warning : context.colors.info;
 
@@ -343,18 +538,9 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
                   draft: _draft(row),
                   check: checks[row.roomId]!,
                   rate: widget.rate,
-                  onUnlock: isOwner &&
-                          (row.locked || _draft(row).frozen) &&
-                          row.cell(widget.type).currentValue != null
-                      ? () => _unlock(row)
-                      : null,
-                  onChanged: () => setState(() {
-                    _draft(row)
-                      ..saveError = null
-                      ..frozen = false;
-                  }),
+                  onChanged: () => setState(() => _draft(row).saveError = null),
                   onNext: () {
-                    if (next != null && !next.locked) {
+                    if (next != null && checks[next.roomId]!.editable) {
                       _draft(next).focus.requestFocus();
                     } else {
                       FocusScope.of(context).unfocus();
@@ -385,7 +571,7 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
                       Expanded(
                         child: Text(
                           '${dirty.length} phòng chưa lưu'
-                          '${dirty.any((r) => checks[r.roomId]!.error != null) ? ' · có dòng cần sửa' : ''}',
+                          '${needReason > 0 ? ' · $needReason cần ghi lý do' : dirty.any((r) => checks[r.roomId]!.error != null) ? ' · có dòng cần sửa' : ''}',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -395,7 +581,8 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
                       const SizedBox(width: 8),
                       FilledButton.icon(
                         key: const ValueKey('meter-save-all'),
-                        onPressed: _saving ? null : () => _saveAll(rows),
+                        onPressed:
+                            _saving ? null : () => _saveAll(rows, isOwner),
                         icon: _saving
                             ? const SizedBox(
                                 width: 16,
@@ -487,7 +674,6 @@ class _MeterRow extends StatelessWidget {
     required this.onChanged,
     required this.onNext,
     this.rate,
-    this.onUnlock,
   });
 
   final MeterSheetRow row;
@@ -498,9 +684,6 @@ class _MeterRow extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onNext;
 
-  /// Mở hộp thoại sửa chỉ số đã khóa; `null` khi không được phép.
-  final VoidCallback? onUnlock;
-
   @override
   Widget build(BuildContext context) {
     final cell = row.cell(type);
@@ -509,8 +692,10 @@ class _MeterRow extends StatelessWidget {
       FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
     ];
     final error = check.error;
+    final editable = check.editable;
     final saved = !check.dirty && cell.currentValue != null && error == null;
     final consumption = check.consumption;
+    final lastEdit = cell.lastEdit;
 
     final room = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -527,75 +712,68 @@ class _MeterRow extends StatelessWidget {
                         ? 'Đang thuê'
                         : 'Tầng ${row.floor}',
             style: muted),
+        if (cell.editCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Tooltip(
+              message: lastEdit == null
+                  ? 'Đã chỉnh sửa ${cell.editCount} lần'
+                  : 'Sửa lần cuối: ${lastEdit.reason}\n'
+                      '${lastEdit.by} · ${_when(lastEdit.at)}'
+                      '${cell.editCount > 1 ? ' · ${cell.editCount} lần sửa' : ''}',
+              child: Container(
+                key: ValueKey('meter-edited-${row.roomId}'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                    color: context.colors.infoBg,
+                    borderRadius: BorderRadius.circular(999)),
+                child: Text('Đã chỉnh sửa',
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: context.colors.info)),
+              ),
+            ),
+          ),
       ],
     );
 
-    final Widget start;
-    if (draft.manual && !row.locked) {
-      start = TextField(
-        key: ValueKey('meter-start-${row.roomId}'),
-        controller: draft.start,
-        inputFormatters: inputFormatters,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        onChanged: (_) => onChanged(),
-        decoration: InputDecoration(
-          isDense: true,
-          labelText: 'Số đầu',
-          helperText:
-              cell.previousValue == null ? 'Lần đầu ghi' : 'Thay đồng hồ',
-          suffixIcon: cell.previousValue == null
-              ? null
-              : IconButton(
-                  tooltip:
-                      'Dùng số cuối ${_month(cell.previousPeriod!)} (${formatMeter(cell.previousValue)})',
-                  icon: const Icon(AppIcons.undo, size: 18),
-                  onPressed: () {
-                    draft.manual = false;
-                    draft.start.clear();
-                    onChanged();
-                  },
-                ),
-        ),
-      );
-    } else {
-      start = Row(children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Số đầu', style: muted),
-              Text(formatMeter(check.start),
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600)),
-              Text(
-                  cell.manualStart != null
-                      ? 'Nhập tay'
-                      : cell.previousPeriod == null
-                          ? ''
-                          : 'Cuối ${_month(cell.previousPeriod!)}',
-                  style: muted),
-            ],
-          ),
-        ),
-        if (!row.locked)
-          IconButton(
-            tooltip: 'Sửa số đầu (thay đồng hồ)',
-            icon: const Icon(AppIcons.edit, size: 16),
-            onPressed: () {
-              draft.manual = true;
-              draft.start.text = formatMeter(cell.previousValue);
-              onChanged();
-            },
-          ),
-      ]);
-    }
+    final prev = cell.previousValue;
+    final chained = prev != null && check.start == prev;
+    final start = TextField(
+      key: ValueKey('meter-start-${row.roomId}'),
+      controller: draft.start,
+      enabled: editable,
+      inputFormatters: inputFormatters,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      onChanged: (_) => onChanged(),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: 'Số đầu',
+        helperText: prev == null
+            ? 'Lần đầu ghi'
+            : chained
+                ? 'Cuối ${_month(cell.previousPeriod!)}'
+                : 'Nhập tay',
+        suffixIcon: prev == null || chained || !editable
+            ? null
+            : IconButton(
+                tooltip:
+                    'Dùng số cuối ${_month(cell.previousPeriod!)} (${formatMeter(prev)})',
+                icon: const Icon(AppIcons.undo, size: 18),
+                onPressed: () {
+                  draft.start.text = formatMeter(prev);
+                  onChanged();
+                },
+              ),
+      ),
+    );
 
     final end = TextField(
       key: ValueKey('meter-end-${row.roomId}'),
       controller: draft.end,
       focusNode: draft.focus,
-      enabled: !row.locked,
+      enabled: editable,
       inputFormatters: inputFormatters,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: TextInputAction.next,
@@ -609,6 +787,26 @@ class _MeterRow extends StatelessWidget {
         errorMaxLines: 2,
       ),
     );
+
+    final reason = !check.edit
+        ? null
+        : TextField(
+            key: ValueKey('meter-reason-${row.roomId}'),
+            controller: draft.reason,
+            maxLength: 300,
+            onChanged: (_) => onChanged(),
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: 'Lý do chỉnh sửa',
+              hintText: 'Ví dụ: ghi nhầm số, đọc sai đồng hồ',
+              counterText: '',
+              prefixIcon: const Icon(AppIcons.edit, size: 18),
+              errorText: check.reasonError,
+              helperText: row.locked
+                  ? 'Hóa đơn kỳ này sẽ được tính lại theo số mới'
+                  : null,
+            ),
+          );
 
     final usage = Column(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -627,30 +825,26 @@ class _MeterRow extends StatelessWidget {
       ],
     );
 
-    final unlock = onUnlock;
     final status = SizedBox(
-      width: unlock == null ? 28 : 40,
-      child: unlock != null
-          ? IconButton(
-              key: ValueKey('meter-unlock-${row.roomId}'),
-              tooltip: 'Mở khóa để sửa chỉ số đã lập hóa đơn',
-              visualDensity: VisualDensity.compact,
-              icon: Icon(AppIcons.key, size: 20, color: context.colors.warning),
-              onPressed: unlock,
-            )
-          : row.locked
-              ? Tooltip(
-                  message:
-                      'Đã phát hành hóa đơn kỳ này — chỉ chủ trọ được mở khóa để sửa',
-                  child: Icon(AppIcons.lock,
-                      size: 18, color: context.colors.textSecondary))
-              : error != null
-                  ? Icon(AppIcons.error, size: 18, color: context.colors.danger)
-                  : check.dirty
+      width: 28,
+      child: !editable
+          ? Tooltip(
+              message:
+                  'Đã phát hành hóa đơn kỳ này — chỉ chủ trọ được chỉnh sửa',
+              child: Icon(AppIcons.lock,
+                  size: 18, color: context.colors.textSecondary))
+          : error != null
+              ? Icon(AppIcons.error, size: 18, color: context.colors.danger)
+              : check.dirty
+                  ? Tooltip(
+                      message: 'Chưa lưu',
+                      child: Icon(AppIcons.edit,
+                          size: 18, color: context.colors.warning))
+                  : row.locked
                       ? Tooltip(
-                          message: 'Chưa lưu',
-                          child: Icon(AppIcons.edit,
-                              size: 18, color: context.colors.warning))
+                          message: 'Đã lập hóa đơn — sửa sẽ tính lại hóa đơn',
+                          child: Icon(AppIcons.receiptLong,
+                              size: 18, color: context.colors.textSecondary))
                       : saved
                           ? Tooltip(
                               message: 'Đã lưu',
@@ -659,7 +853,7 @@ class _MeterRow extends StatelessWidget {
                           : const SizedBox.shrink(),
     );
 
-    final border = error != null
+    final border = error != null || check.reasonError != null
         ? context.colors.danger
         : check.dirty
             ? context.colors.warning
@@ -668,22 +862,29 @@ class _MeterRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       decoration: BoxDecoration(
-        color: row.locked ? context.colors.neutralBg : context.colors.surface,
+        color: editable ? context.colors.surface : context.colors.neutralBg,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: border),
       ),
       child: LayoutBuilder(builder: (context, box) {
         if (box.maxWidth >= 640) {
-          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 96, child: room),
-            const SizedBox(width: 12),
-            SizedBox(width: 170, child: start),
-            const SizedBox(width: 12),
-            SizedBox(width: 220, child: end),
-            const Spacer(),
-            SizedBox(width: 130, child: usage),
-            const SizedBox(width: 8),
-            Padding(padding: const EdgeInsets.only(top: 10), child: status),
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 110, child: room),
+              const SizedBox(width: 12),
+              SizedBox(width: 170, child: start),
+              const SizedBox(width: 12),
+              SizedBox(width: 220, child: end),
+              const Spacer(),
+              SizedBox(width: 130, child: usage),
+              const SizedBox(width: 8),
+              Padding(padding: const EdgeInsets.only(top: 10), child: status),
+            ]),
+            if (reason != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 122, top: 10, right: 36),
+                child: reason,
+              ),
           ]);
         }
         return Column(
@@ -701,6 +902,10 @@ class _MeterRow extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: end),
             ]),
+            if (reason != null) ...[
+              const SizedBox(height: 10),
+              reason,
+            ],
           ],
         );
       }),

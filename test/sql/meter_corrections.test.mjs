@@ -17,13 +17,15 @@ alter table storage.objects enable row level security;
 create function storage.foldername(text) returns text[] language sql as $$select (string_to_array($1,'/'))[1:array_length(string_to_array($1,'/'),1)-1]$$;
 grant usage on schema public,auth,storage to anon,authenticated,service_role;`);
 const manifest=JSON.parse(await read('migration_manifest.json'));
-assert.equal(manifest.fresh_install.at(-1),'meter_corrections.sql');
+assert.ok(manifest.fresh_install.includes('meter_corrections.sql'));
 for(const file of manifest.fresh_install) {
  await db.exec((await read(file)).replace('create extension if not exists "pgcrypto";',''));
  if(file==='supabase_migration.sql') await db.exec('grant select,insert,update,delete on all tables in schema public to authenticated;grant usage,select on all sequences in schema public to authenticated;');
 }
-// Re-running the migration must be harmless.
-await db.exec(await read('meter_corrections.sql'));
+// Re-running the migration (and the ones after it) must be harmless.
+for(const file of manifest.fresh_install.slice(manifest.fresh_install.indexOf('meter_corrections.sql'))) {
+ await db.exec(await read(file));
+}
 await db.exec(`insert into auth.users(id) values('${owner}'),('${other}'),('${manager}'),('${staff}');
 insert into users(id,full_name) select id,'Chu Tro' from auth.users where id='${owner}' on conflict(id) do update set full_name=excluded.full_name;
 insert into properties(id,name,owner_id,water_billing_method,water_flat_price) values('${p1}','House','${owner}','flat_per_room',0);
@@ -58,8 +60,11 @@ await test('only the owner may unlock; the plain API stays frozen',async()=>{
  assert.equal((await line(sep)).q,50);
  assert.equal((await line(oct)).q,50);
  await assert.rejects(save(r1,'2026-09-01',120,50,owner),/hóa đơn phát hành/);
- for(const user of [manager,staff,other,null]) {
+ for(const user of [manager,staff]) {
   await assert.rejects(correct(user,r1,'2026-09-01',120,50,'Ghi nhầm',true),/chủ trọ/);
+ }
+ for(const user of [other,null]) {
+  await assert.rejects(correct(user,r1,'2026-09-01',120,50,'Ghi nhầm',true),/quyền/);
  }
  // The correction flag cannot leak into a later direct write.
  await assert.rejects(save(r1,'2026-09-01',120,50,owner),/hóa đơn phát hành/);

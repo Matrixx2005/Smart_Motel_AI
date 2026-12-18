@@ -16,6 +16,7 @@ import 'package:quan_li_nha_tro/features/billing/domain/meter_type.dart';
 import 'package:quan_li_nha_tro/features/billing/domain/property_rate.dart';
 import 'package:quan_li_nha_tro/features/billing/presentation/billing_page.dart';
 import 'package:quan_li_nha_tro/features/billing/presentation/meter_entry_tab.dart';
+import 'package:quan_li_nha_tro/features/billing/presentation/widgets/meter_correction_dialog.dart';
 import 'package:quan_li_nha_tro/features/members/application/member_providers.dart';
 import 'package:quan_li_nha_tro/features/properties/application/property_providers.dart';
 import 'package:quan_li_nha_tro/features/properties/domain/property.dart';
@@ -44,7 +45,12 @@ class FakeBilling extends BillingRepository {
   FakeBilling({this.frozenRooms = const {}})
       : super(SupabaseClient('https://example.invalid', 'k',
             authOptions: const AuthClientOptions(autoRefreshToken: false)));
+
+  /// Phòng mà chỉ số đã dùng trong hóa đơn và người dùng không phải chủ trọ.
   final Set<String> frozenRooms;
+
+  /// Phòng có hóa đơn bị tính lại khi sửa chỉ số.
+  final invoicedRooms = {'C1'};
   final saved = <SavedReading>[];
   final corrections = <CorrectionCall>[];
   @override
@@ -75,6 +81,11 @@ class FakeBilling extends BillingRepository {
     String? reason,
     bool apply = false,
   }) async {
+    if (frozenRooms.contains(roomId)) {
+      throw const PostgrestException(
+          code: 'P0001',
+          message: 'Chỉ chủ trọ được sửa chỉ số đã lập hóa đơn.');
+    }
     corrections
         .add(CorrectionCall(roomId, startValue, endValue, reason, apply));
     final start = startValue ?? 10;
@@ -88,23 +99,27 @@ class FakeBilling extends BillingRepository {
       manualStart: false,
       applied: apply,
       invoices: [
-        MeterCorrectionInvoice(
-          invoiceId: 'inv-$roomId',
-          periodMonth: periodMonth,
-          unitPrice: 3500,
-          oldQuantity: 10,
-          newQuantity: endValue - start,
-          oldTotal: 1035000,
-          newTotal: 1000000 + ((endValue - start) * 3500).round(),
-          paidAmount: 1035000,
-        ),
+        if (invoicedRooms.contains(roomId))
+          MeterCorrectionInvoice(
+            invoiceId: 'inv-$roomId',
+            periodMonth: periodMonth,
+            unitPrice: 3500,
+            oldQuantity: 10,
+            newQuantity: endValue - start,
+            oldTotal: 1035000,
+            newTotal: 1000000 + ((endValue - start) * 3500).round(),
+            paidAmount: 1035000,
+          ),
       ],
     );
   }
 }
 
 MeterSheetRow row(String id,
-        {double? previous, double? current, bool locked = false}) =>
+        {double? previous,
+        double? current,
+        bool locked = false,
+        int edits = 0}) =>
     MeterSheetRow(
       roomId: id,
       roomCode: id,
@@ -117,6 +132,13 @@ MeterSheetRow row(String id,
             previousValue: previous,
             previousPeriod: previous == null ? null : DateTime(2026, 10),
             currentValue: current,
+            editCount: edits,
+            lastEdit: edits == 0
+                ? null
+                : MeterEditNote(
+                    reason: 'Đọc sai đồng hồ',
+                    by: 'Chủ trọ',
+                    at: DateTime(2026, 12, 5)),
           ),
       },
     );
@@ -129,6 +151,7 @@ PropertyRate rate(MeterType type, int price) => PropertyRate(
     effectiveFrom: DateTime(2026));
 
 final _capture = GlobalKey();
+late WidgetTester tester_;
 
 void main() {
   setUpAll(() async {
@@ -146,6 +169,7 @@ void main() {
       bool owner = false,
       Set<String> frozenRooms = const {},
       List<MeterUsage> usage = const []}) async {
+    tester_ = tester;
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -178,7 +202,7 @@ void main() {
         meterSheetProvider.overrideWith((ref, period) async => period == now
             ? [
                 row('A1', previous: 100),
-                row('A2', previous: 50, current: 80),
+                row('A2', previous: 50, current: 80, edits: 1),
                 row('B1'),
                 row('C1', previous: 10, current: 20, locked: true),
               ]
@@ -216,6 +240,8 @@ void main() {
   }
 
   Finder end(String room) => find.byKey(ValueKey('meter-end-$room'));
+  TextField start(String room) =>
+      tester_.widget<TextField>(find.byKey(ValueKey('meter-start-$room')));
 
   testWidgets('last month end becomes this month start, usage is live',
       (tester) async {
@@ -248,23 +274,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a first reading asks for the start; issued months are locked',
+  testWidgets('a first reading asks for the start; the start is editable',
       (tester) async {
     final fake = await mount(tester);
     await screenshot(tester, 'meter_entry_desktop');
-    expect(find.byKey(const ValueKey('meter-start-B1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('meter-start-A1')), findsNothing);
+    // Start is prefilled from last month's end, and stays editable.
+    expect(start('A1').controller!.text, '100');
+    expect(start('A1').enabled, isTrue);
+    expect(start('B1').controller!.text, '');
+    // Only the owner may touch a reading used by an issued invoice.
     expect(tester.widget<TextField>(end('C1')).enabled, isFalse);
+    expect(start('C1').enabled, isFalse);
+    expect(
+        find.byTooltip(
+            'Đã phát hành hóa đơn kỳ này — chỉ chủ trọ được chỉnh sửa'),
+        findsOneWidget);
     await tester.enterText(end('B1'), '40');
     await tester.pump();
     expect(find.text('Cần nhập số đầu kỳ'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('meter-start-B1')), '12');
     await tester.pump();
     expect(find.text('28 kWh'), findsOneWidget);
-    // Meter replacement on A1: switch to a manual start.
-    await tester.tap(find.byTooltip('Sửa số đầu (thay đồng hồ)').first);
-    await tester.pump();
+    // Meter replacement on A1: type a start of its own.
     await tester.enterText(find.byKey(const ValueKey('meter-start-A1')), '0');
+    await tester.pump();
+    expect(find.text('Nhập tay'), findsOneWidget);
     await tester.enterText(end('A1'), '7');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('meter-save-all')));
@@ -355,39 +389,80 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('owner unlocks an invoiced reading and confirms the impact',
+  testWidgets('editing a saved reading needs a reason and is marked edited',
+      (tester) async {
+    final fake = await mount(tester);
+    expect(find.byKey(const ValueKey('meter-edited-A2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('meter-edited-A1')), findsNothing);
+    expect(find.byKey(const ValueKey('meter-reason-A2')), findsNothing);
+
+    // Both the end and the start of a saved month can be changed.
+    await tester.enterText(end('A2'), '85');
+    await tester.enterText(find.byKey(const ValueKey('meter-start-A2')), '55');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('meter-reason-A2')), findsOneWidget);
+    expect(find.text('Cần ghi lý do chỉnh sửa'), findsOneWidget);
+    expect(find.text('1 phòng chưa lưu · 1 cần ghi lý do'), findsOneWidget);
+    expect(find.text('30 kWh'), findsOneWidget);
+    // Without a reason nothing is sent.
+    await tester.tap(find.byKey(const ValueKey('meter-save-all')));
+    await tester.pumpAndSettle();
+    expect(fake.corrections, isEmpty);
+    expect(fake.saved, isEmpty);
+
+    await tester.enterText(
+        find.byKey(const ValueKey('meter-reason-A2')), 'Ghi nhầm số');
+    await tester.pumpAndSettle();
+    expect(find.text('Cần ghi lý do chỉnh sửa'), findsNothing);
+    await screenshot(tester, 'meter_edit_reason');
+    await tester.tap(find.byKey(const ValueKey('meter-save-all')));
+    await tester.pumpAndSettle();
+    // No invoice depends on A2: saved without an extra question.
+    expect(find.byKey(const ValueKey('meter-edit-confirm')), findsNothing);
+    expect(fake.corrections.map((c) => c.apply), [false, true]);
+    final applied = fake.corrections.last;
+    expect(applied.room, 'A2');
+    expect(applied.start, 55);
+    expect(applied.end, 85);
+    expect(applied.reason, 'Ghi nhầm số');
+    expect(fake.saved, isEmpty);
+    expect(find.textContaining('Đã chỉnh sửa 1 phòng'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner edits an invoiced reading after confirming the change',
       (tester) async {
     final fake = await mount(tester, owner: true);
     final now = normalizePeriod(DateTime.now());
-    await tester.tap(find.byKey(const ValueKey('meter-unlock-C1')));
+    expect(tester.widget<TextField>(end('C1')).enabled, isTrue);
+    await tester.enterText(end('C1'), '25');
     await tester.pumpAndSettle();
-    expect(find.text('Sửa chỉ số điện · C1 · T${now.month}/${now.year}'),
+    await tester.enterText(
+        find.byKey(const ValueKey('meter-reason-C1')), 'Ghi nhầm số');
+    await tester.pumpAndSettle();
+    expect(find.text('Hóa đơn kỳ này sẽ được tính lại theo số mới'),
         findsOneWidget);
-    final startField = find.byKey(const ValueKey('meter-correction-start'));
-    final endField = find.byKey(const ValueKey('meter-correction-end'));
-    expect(tester.widget<TextField>(startField).controller!.text, '10');
-    expect(tester.widget<TextField>(endField).controller!.text, '20');
-    final preview = find.byKey(const ValueKey('meter-correction-preview'));
-    // Nothing changed and no reason yet: the next step stays disabled.
-    expect(tester.widget<FilledButton>(preview).onPressed, isNull);
-    await tester.enterText(endField, '25');
-    await tester.pump();
-    expect(find.text('Tiêu thụ 15 kWh'), findsOneWidget);
-    expect(find.text('Cần ghi lý do sửa (ít nhất 3 ký tự).'), findsOneWidget);
-    await tester.tap(find.text('Ghi nhầm số'));
+    await tester.tap(find.byKey(const ValueKey('meter-save-all')));
     await tester.pumpAndSettle();
-    await screenshot(tester, 'meter_correction_form',
-        of: find.byType(AlertDialog));
-    await tester.tap(preview);
-    await tester.pumpAndSettle();
-    expect(fake.corrections.single.apply, isFalse);
-    expect(find.text('Hóa đơn T${now.month}/${now.year}'), findsOneWidget);
+    expect(find.text('Chỉnh sửa sẽ tính lại hóa đơn'), findsOneWidget);
+    expect(find.text('Phòng C1 · Hóa đơn T${now.month}/${now.year}'),
+        findsOneWidget);
     expect(find.text('+17.500đ'), findsOneWidget);
-    expect(
-        find.text('Đã thu 1.035.000đ · Còn phải thu 17.500đ'), findsOneWidget);
-    await screenshot(tester, 'meter_correction_impact',
+    await screenshot(tester, 'meter_edit_confirm',
         of: find.byType(AlertDialog));
-    await tester.tap(find.byKey(const ValueKey('meter-correction-apply')));
+    // Cancelling keeps the typed values and saves nothing.
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(fake.corrections.map((c) => c.apply), [false]);
+    expect(tester.widget<TextField>(end('C1')).controller!.text, '25');
+    expect(find.textContaining('Chưa lưu phần chỉnh sửa'), findsOneWidget);
+    // Let the notice go away before saving again.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('meter-save-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('meter-edit-confirm')));
     await tester.pumpAndSettle();
     final applied = fake.corrections.last;
     expect(applied.apply, isTrue);
@@ -395,48 +470,75 @@ void main() {
     expect(applied.start, 10);
     expect(applied.end, 25);
     expect(applied.reason, 'Ghi nhầm số');
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.textContaining('Đã sửa chỉ số điện phòng C1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-      'only the owner can unlock; a save frozen by a later invoice '
-      'offers the unlock with the typed values', (tester) async {
-    await mount(tester);
-    expect(find.byKey(const ValueKey('meter-unlock-C1')), findsNothing);
-    expect(
-        find.byTooltip(
-            'Đã phát hành hóa đơn kỳ này — chỉ chủ trọ được mở khóa để sửa'),
-        findsOneWidget);
-
-    final fake = await mount(tester, owner: true, frozenRooms: {'A2'});
-    expect(find.byKey(const ValueKey('meter-unlock-A2')), findsNothing);
+  testWidgets('a refused edit is shown on its row', (tester) async {
+    final fake = await mount(tester, frozenRooms: {'A2'});
     await tester.enterText(end('A2'), '90');
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('meter-reason-A2')), 'Ghi nhầm số');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('meter-save-all')));
     await tester.pumpAndSettle();
-    expect(fake.saved, isEmpty);
-    expect(find.textContaining('hóa đơn phát hành'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('meter-unlock-A2')));
-    await tester.pumpAndSettle();
-    expect(
-        tester
-            .widget<TextField>(
-                find.byKey(const ValueKey('meter-correction-end')))
-            .controller!
-            .text,
-        '90');
-    expect(
-        tester
-            .widget<TextField>(
-                find.byKey(const ValueKey('meter-correction-start')))
-            .controller!
-            .text,
-        '50');
-    await tester.tap(find.text('Hủy'));
-    await tester.pumpAndSettle();
     expect(fake.corrections, isEmpty);
+    expect(find.text('Chỉ chủ trọ được sửa chỉ số đã lập hóa đơn.'),
+        findsOneWidget);
+    expect(find.textContaining('1 phòng chưa lưu được'), findsOneWidget);
+  });
+
+  testWidgets('the invoice correction dialog previews then applies',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeBilling();
+    final now = normalizePeriod(DateTime.now());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        billingRepositoryProvider.overrideWithValue(fake),
+        meterCorrectionsProvider.overrideWith((ref, key) async => const []),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.arcticLight,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showMeterCorrectionDialog(context,
+                  roomId: 'C1',
+                  roomCode: 'C1',
+                  type: MeterType.electricity,
+                  period: now,
+                  cell: row('C1', previous: 10, current: 20)
+                      .cell(MeterType.electricity)),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sửa chỉ số điện · C1 · T${now.month}/${now.year}'),
+        findsOneWidget);
+    final endField = find.byKey(const ValueKey('meter-correction-end'));
+    final preview = find.byKey(const ValueKey('meter-correction-preview'));
+    expect(tester.widget<FilledButton>(preview).onPressed, isNull);
+    await tester.enterText(endField, '25');
+    await tester.tap(find.text('Ghi nhầm số'));
+    await tester.pumpAndSettle();
+    await screenshot(tester, 'meter_correction_form',
+        of: find.byType(AlertDialog));
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.text('Hóa đơn T${now.month}/${now.year}'), findsOneWidget);
+    expect(find.text('+17.500đ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('meter-correction-apply')));
+    await tester.pumpAndSettle();
+    expect(fake.corrections.map((c) => c.apply), [false, true]);
+    expect(fake.corrections.last.reason, 'Ghi nhầm số');
+    expect(find.textContaining('Đã sửa chỉ số điện phòng C1'), findsOneWidget);
   });
 
   test('correction refusals from the server reach the user', () {
