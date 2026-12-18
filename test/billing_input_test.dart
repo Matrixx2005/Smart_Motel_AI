@@ -10,6 +10,7 @@ import 'package:quan_li_nha_tro/core/theme/app_theme.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import 'package:quan_li_nha_tro/features/billing/application/billing_providers.dart';
 import 'package:quan_li_nha_tro/features/billing/data/billing_repository.dart';
+import 'package:quan_li_nha_tro/features/billing/domain/meter_correction.dart';
 import 'package:quan_li_nha_tro/features/billing/domain/meter_sheet.dart';
 import 'package:quan_li_nha_tro/features/billing/domain/meter_type.dart';
 import 'package:quan_li_nha_tro/features/billing/domain/property_rate.dart';
@@ -18,6 +19,7 @@ import 'package:quan_li_nha_tro/features/billing/presentation/meter_entry_tab.da
 import 'package:quan_li_nha_tro/features/members/application/member_providers.dart';
 import 'package:quan_li_nha_tro/features/properties/application/property_providers.dart';
 import 'package:quan_li_nha_tro/features/properties/domain/property.dart';
+import 'package:quan_li_nha_tro/core/utils/user_error.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SavedReading {
@@ -28,11 +30,23 @@ class SavedReading {
   final double? start;
 }
 
+class CorrectionCall {
+  const CorrectionCall(
+      this.room, this.start, this.end, this.reason, this.apply);
+  final String room;
+  final double? start;
+  final double end;
+  final String? reason;
+  final bool apply;
+}
+
 class FakeBilling extends BillingRepository {
-  FakeBilling()
+  FakeBilling({this.frozenRooms = const {}})
       : super(SupabaseClient('https://example.invalid', 'k',
             authOptions: const AuthClientOptions(autoRefreshToken: false)));
+  final Set<String> frozenRooms;
   final saved = <SavedReading>[];
+  final corrections = <CorrectionCall>[];
   @override
   Future<void> saveMeterReading({
     required String roomId,
@@ -41,8 +55,52 @@ class FakeBilling extends BillingRepository {
     required double value,
     double? startValue,
     bool clearStart = false,
-  }) async =>
-      saved.add(SavedReading(roomId, type, value, startValue));
+  }) async {
+    if (frozenRooms.contains(roomId)) {
+      throw const PostgrestException(
+          code: 'P0001',
+          message: 'Chỉ số đã dùng trong hóa đơn phát hành. '
+              'Đối soát hóa đơn trước khi sửa hoặc xóa.');
+    }
+    saved.add(SavedReading(roomId, type, value, startValue));
+  }
+
+  @override
+  Future<MeterCorrectionResult> correctMeterReading({
+    required String roomId,
+    required MeterType type,
+    required DateTime periodMonth,
+    required double endValue,
+    double? startValue,
+    String? reason,
+    bool apply = false,
+  }) async {
+    corrections
+        .add(CorrectionCall(roomId, startValue, endValue, reason, apply));
+    final start = startValue ?? 10;
+    return MeterCorrectionResult(
+      type: type,
+      periodMonth: periodMonth,
+      oldStart: 10,
+      oldEnd: 20,
+      newStart: start,
+      newEnd: endValue,
+      manualStart: false,
+      applied: apply,
+      invoices: [
+        MeterCorrectionInvoice(
+          invoiceId: 'inv-$roomId',
+          periodMonth: periodMonth,
+          unitPrice: 3500,
+          oldQuantity: 10,
+          newQuantity: endValue - start,
+          oldTotal: 1035000,
+          newTotal: 1000000 + ((endValue - start) * 3500).round(),
+          paidAmount: 1035000,
+        ),
+      ],
+    );
+  }
 }
 
 MeterSheetRow row(String id,
@@ -85,6 +143,8 @@ void main() {
   Future<FakeBilling> mount(WidgetTester tester,
       {WaterBillingMethod water = WaterBillingMethod.perM3,
       Size size = const Size(1280, 900),
+      bool owner = false,
+      Set<String> frozenRooms = const {},
       List<MeterUsage> usage = const []}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -102,12 +162,14 @@ void main() {
       waterBillingMethod: water,
       waterPricePerPerson: 100000,
     );
-    final fake = FakeBilling();
+    final fake = FakeBilling(frozenRooms: frozenRooms);
     final now = normalizePeriod(DateTime.now());
     await tester.pumpWidget(ProviderScope(
       overrides: [
         currentPropertyProvider.overrideWithValue(property),
         canManageProvider.overrideWithValue(true),
+        isOwnerProvider.overrideWithValue(owner),
+        meterCorrectionsProvider.overrideWith((ref, key) async => const []),
         billingRepositoryProvider.overrideWithValue(fake),
         currentElectricityRateProvider
             .overrideWith((ref) async => rate(MeterType.electricity, 3500)),
@@ -133,11 +195,17 @@ void main() {
     return fake;
   }
 
-  Future<void> screenshot(WidgetTester tester, String name) async {
+  Future<void> screenshot(WidgetTester tester, String name,
+      {Finder? of}) async {
     if (Platform.environment['UPDATE_UI_PREVIEWS'] != '1') return;
     await tester.runAsync(() async {
-      final boundary =
-          _capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      RenderObject? node = of == null
+          ? _capture.currentContext!.findRenderObject()
+          : tester.renderObject(of);
+      while (node != null && node is! RenderRepaintBoundary) {
+        node = node.parent;
+      }
+      final boundary = node! as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       final file = File('build/ui_review/$name.png');
@@ -163,7 +231,7 @@ void main() {
 
     // Going backwards is caught before saving.
     await tester.enterText(end('A1'), '90');
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Số cuối nhỏ hơn số đầu'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('meter-save-all')));
     await tester.pumpAndSettle();
@@ -285,5 +353,109 @@ void main() {
     expect(find.text('Cả trọ'), findsNWidgets(2));
     await screenshot(tester, 'meter_stats_detail');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner unlocks an invoiced reading and confirms the impact',
+      (tester) async {
+    final fake = await mount(tester, owner: true);
+    final now = normalizePeriod(DateTime.now());
+    await tester.tap(find.byKey(const ValueKey('meter-unlock-C1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sửa chỉ số điện · C1 · T${now.month}/${now.year}'),
+        findsOneWidget);
+    final startField = find.byKey(const ValueKey('meter-correction-start'));
+    final endField = find.byKey(const ValueKey('meter-correction-end'));
+    expect(tester.widget<TextField>(startField).controller!.text, '10');
+    expect(tester.widget<TextField>(endField).controller!.text, '20');
+    final preview = find.byKey(const ValueKey('meter-correction-preview'));
+    // Nothing changed and no reason yet: the next step stays disabled.
+    expect(tester.widget<FilledButton>(preview).onPressed, isNull);
+    await tester.enterText(endField, '25');
+    await tester.pump();
+    expect(find.text('Tiêu thụ 15 kWh'), findsOneWidget);
+    expect(find.text('Cần ghi lý do sửa (ít nhất 3 ký tự).'), findsOneWidget);
+    await tester.tap(find.text('Ghi nhầm số'));
+    await tester.pumpAndSettle();
+    await screenshot(tester, 'meter_correction_form',
+        of: find.byType(AlertDialog));
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(fake.corrections.single.apply, isFalse);
+    expect(find.text('Hóa đơn T${now.month}/${now.year}'), findsOneWidget);
+    expect(find.text('+17.500đ'), findsOneWidget);
+    expect(
+        find.text('Đã thu 1.035.000đ · Còn phải thu 17.500đ'), findsOneWidget);
+    await screenshot(tester, 'meter_correction_impact',
+        of: find.byType(AlertDialog));
+    await tester.tap(find.byKey(const ValueKey('meter-correction-apply')));
+    await tester.pumpAndSettle();
+    final applied = fake.corrections.last;
+    expect(applied.apply, isTrue);
+    expect(applied.room, 'C1');
+    expect(applied.start, 10);
+    expect(applied.end, 25);
+    expect(applied.reason, 'Ghi nhầm số');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('Đã sửa chỉ số điện phòng C1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'only the owner can unlock; a save frozen by a later invoice '
+      'offers the unlock with the typed values', (tester) async {
+    await mount(tester);
+    expect(find.byKey(const ValueKey('meter-unlock-C1')), findsNothing);
+    expect(
+        find.byTooltip(
+            'Đã phát hành hóa đơn kỳ này — chỉ chủ trọ được mở khóa để sửa'),
+        findsOneWidget);
+
+    final fake = await mount(tester, owner: true, frozenRooms: {'A2'});
+    expect(find.byKey(const ValueKey('meter-unlock-A2')), findsNothing);
+    await tester.enterText(end('A2'), '90');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('meter-save-all')));
+    await tester.pumpAndSettle();
+    expect(fake.saved, isEmpty);
+    expect(find.textContaining('hóa đơn phát hành'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('meter-unlock-A2')));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<TextField>(
+                find.byKey(const ValueKey('meter-correction-end')))
+            .controller!
+            .text,
+        '90');
+    expect(
+        tester
+            .widget<TextField>(
+                find.byKey(const ValueKey('meter-correction-start')))
+            .controller!
+            .text,
+        '50');
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(fake.corrections, isEmpty);
+  });
+
+  test('correction refusals from the server reach the user', () {
+    for (final message in [
+      'Không thể giảm: hóa đơn tháng 10/2026 đã thu 1.300 đ, nhiều hơn tổng '
+          'mới 1.200 đ. Điều chỉnh khoản thu trước.',
+      'Cần ghi lý do sửa (ít nhất 3 ký tự).',
+      'Chỉ số cuối phải lớn hơn hoặc bằng số đầu kỳ.',
+      'Chỉ số không thay đổi.',
+      'Chưa có chỉ số kỳ này; hãy nhập ở bảng chỉ số.',
+    ]) {
+      expect(
+          userErrorMessage(PostgrestException(code: 'P0001', message: message)),
+          message);
+    }
+    expect(
+        userErrorMessage(const PostgrestException(
+            code: '42501',
+            message: 'Chỉ chủ trọ được mở khóa và sửa chỉ số đã lập hóa đơn.')),
+        'Bạn không có quyền thực hiện thao tác này.');
   });
 }

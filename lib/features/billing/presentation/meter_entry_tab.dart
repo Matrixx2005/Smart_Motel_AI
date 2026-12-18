@@ -8,9 +8,11 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/db_error_translator.dart';
 import '../../../core/utils/user_error.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../members/application/member_providers.dart';
 import '../application/billing_providers.dart';
 import '../domain/meter_sheet.dart';
 import '../domain/meter_type.dart';
+import 'widgets/meter_correction_dialog.dart';
 
 String _month(DateTime d) => 'T${d.month}/${d.year}';
 
@@ -36,6 +38,10 @@ class _Draft {
   bool manual;
   String? saveError;
 
+  /// Lưu bị chặn vì chỉ số đã dùng trong một hóa đơn phát hành (thường là
+  /// hóa đơn kỳ sau) — chủ trọ phải mở khóa để sửa.
+  bool frozen = false;
+
   static String _text(double? v) => v == null ? '' : formatMeter(v);
 
   void reset(MeterSheetCell cell) {
@@ -43,6 +49,7 @@ class _Draft {
     start.text = _text(cell.manualStart);
     manual = cell.manualStart != null || cell.previousValue == null;
     saveError = null;
+    frozen = false;
   }
 
   void dispose() {
@@ -146,9 +153,11 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
           clearStart: !d.manual && row.cell(widget.type).manualStart != null,
         );
         d.saveError = null;
+        d.frozen = false;
         ok++;
       } catch (error) {
         d.saveError = translateDbError(error);
+        d.frozen = d.saveError!.contains('hóa đơn phát hành');
       }
     }
     ref.invalidate(meterSheetProvider(widget.period));
@@ -161,6 +170,22 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
         content: Text(failed == 0
             ? 'Đã lưu chỉ số ${widget.type.label.toLowerCase()} $ok phòng.'
             : 'Đã lưu $ok phòng, $failed phòng chưa lưu được — xem dòng báo đỏ.')));
+  }
+
+  Future<void> _unlock(MeterSheetRow row) async {
+    final d = _draft(row);
+    final check = _check(row);
+    final saved = await showMeterCorrectionDialog(
+      context,
+      roomId: row.roomId,
+      roomCode: row.roomCode,
+      type: widget.type,
+      period: widget.period,
+      cell: row.cell(widget.type),
+      initialStart: d.frozen ? check.start : null,
+      initialEnd: d.frozen ? check.end : null,
+    );
+    if (saved && mounted) setState(() => d.reset(row.cell(widget.type)));
   }
 
   void _discard(List<MeterSheetRow> rows) => setState(() {
@@ -231,6 +256,7 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
         if (query.isEmpty || r.roomCode.toLowerCase().contains(query)) r,
     ];
     final unit = widget.type.unit;
+    final isOwner = ref.watch(isOwnerProvider);
     final isElectric = widget.type == MeterType.electricity;
     final accent = isElectric ? context.colors.warning : context.colors.info;
 
@@ -317,7 +343,16 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
                   draft: _draft(row),
                   check: checks[row.roomId]!,
                   rate: widget.rate,
-                  onChanged: () => setState(() => _draft(row).saveError = null),
+                  onUnlock: isOwner &&
+                          (row.locked || _draft(row).frozen) &&
+                          row.cell(widget.type).currentValue != null
+                      ? () => _unlock(row)
+                      : null,
+                  onChanged: () => setState(() {
+                    _draft(row)
+                      ..saveError = null
+                      ..frozen = false;
+                  }),
                   onNext: () {
                     if (next != null && !next.locked) {
                       _draft(next).focus.requestFocus();
@@ -452,6 +487,7 @@ class _MeterRow extends StatelessWidget {
     required this.onChanged,
     required this.onNext,
     this.rate,
+    this.onUnlock,
   });
 
   final MeterSheetRow row;
@@ -461,6 +497,9 @@ class _MeterRow extends StatelessWidget {
   final int? rate;
   final VoidCallback onChanged;
   final VoidCallback onNext;
+
+  /// Mở hộp thoại sửa chỉ số đã khóa; `null` khi không được phép.
+  final VoidCallback? onUnlock;
 
   @override
   Widget build(BuildContext context) {
@@ -588,26 +627,36 @@ class _MeterRow extends StatelessWidget {
       ],
     );
 
+    final unlock = onUnlock;
     final status = SizedBox(
-      width: 28,
-      child: row.locked
-          ? Tooltip(
-              message: 'Đã phát hành hóa đơn kỳ này — chỉ số được khóa',
-              child: Icon(AppIcons.lock,
-                  size: 18, color: context.colors.textSecondary))
-          : error != null
-              ? Icon(AppIcons.error, size: 18, color: context.colors.danger)
-              : check.dirty
-                  ? Tooltip(
-                      message: 'Chưa lưu',
-                      child: Icon(AppIcons.edit,
-                          size: 18, color: context.colors.warning))
-                  : saved
+      width: unlock == null ? 28 : 40,
+      child: unlock != null
+          ? IconButton(
+              key: ValueKey('meter-unlock-${row.roomId}'),
+              tooltip: 'Mở khóa để sửa chỉ số đã lập hóa đơn',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(AppIcons.key, size: 20, color: context.colors.warning),
+              onPressed: unlock,
+            )
+          : row.locked
+              ? Tooltip(
+                  message:
+                      'Đã phát hành hóa đơn kỳ này — chỉ chủ trọ được mở khóa để sửa',
+                  child: Icon(AppIcons.lock,
+                      size: 18, color: context.colors.textSecondary))
+              : error != null
+                  ? Icon(AppIcons.error, size: 18, color: context.colors.danger)
+                  : check.dirty
                       ? Tooltip(
-                          message: 'Đã lưu',
-                          child: Icon(AppIcons.checkCircle,
-                              size: 18, color: context.colors.success))
-                      : const SizedBox.shrink(),
+                          message: 'Chưa lưu',
+                          child: Icon(AppIcons.edit,
+                              size: 18, color: context.colors.warning))
+                      : saved
+                          ? Tooltip(
+                              message: 'Đã lưu',
+                              child: Icon(AppIcons.checkCircle,
+                                  size: 18, color: context.colors.success))
+                          : const SizedBox.shrink(),
     );
 
     final border = error != null

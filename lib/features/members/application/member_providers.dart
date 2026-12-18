@@ -41,6 +41,11 @@ final canManageProvider = Provider<bool>((ref) {
   return role?.canManage ?? false;
 });
 
+/// `true` khi người dùng là CHỦ SỞ HỮU nhà trọ đang chọn — quyền riêng
+/// như mở khóa chỉ số đã lập hóa đơn. Đang tải thì `false`.
+final isOwnerProvider = Provider<bool>((ref) =>
+    ref.watch(currentMemberRoleProvider).valueOrNull == MemberRole.owner);
+
 /// Vai trò của NGƯỜI DÙNG HIỆN TẠI trong một nhà trọ CỤ THỂ (theo
 /// `propertyId` truyền vào), KHÁC [currentMemberRoleProvider] (luôn
 /// theo nhà trọ đang chọn) — dùng cho trang "Nhà trọ" (`PropertiesPage`)

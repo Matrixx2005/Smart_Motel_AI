@@ -4,6 +4,7 @@ import '../../../core/providers/supabase_provider.dart';
 import '../../properties/application/property_providers.dart';
 import '../data/billing_repository.dart';
 import '../domain/invoice.dart';
+import '../domain/meter_correction.dart';
 import '../domain/meter_reading.dart';
 import '../domain/meter_sheet.dart';
 import '../domain/meter_type.dart';
@@ -130,4 +131,13 @@ final revenueSeriesProvider = FutureProvider<List<MonthlyRevenue>>((ref) async {
   return ref
       .watch(billingRepositoryProvider)
       .fetchRevenueSeries(propertyId: property.id);
+});
+
+/// Nhật ký sửa chỉ số đã lập hóa đơn của một phòng/loại đồng hồ.
+final meterCorrectionsProvider = FutureProvider.autoDispose
+    .family<List<MeterCorrectionEntry>, ({String roomId, MeterType type})>(
+        (ref, key) {
+  return ref
+      .watch(billingRepositoryProvider)
+      .fetchMeterCorrections(roomId: key.roomId, type: key.type);
 });

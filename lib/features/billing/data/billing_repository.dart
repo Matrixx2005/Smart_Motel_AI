@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../properties/domain/property.dart';
 import '../domain/invoice.dart';
+import '../domain/meter_correction.dart';
 import '../domain/meter_reading.dart';
 import '../domain/meter_sheet.dart';
 import '../domain/meter_type.dart';
@@ -25,9 +26,11 @@ class InvoiceGenerationResult {
 
 /// Máy chủ chưa có phần lưu số đầu nhập tay; báo rõ thay vì lỗi kỹ thuật.
 class MeterSetupException implements Exception {
-  const MeterSetupException();
-  String get message =>
-      'Cần cập nhật hệ thống để lưu số đầu nhập tay. Hãy báo người quản trị.';
+  const MeterSetupException([
+    this.message =
+        'Cần cập nhật hệ thống để lưu số đầu nhập tay. Hãy báo người quản trị.',
+  ]);
+  final String message;
   @override
   String toString() => message;
 }
@@ -206,6 +209,61 @@ class BillingRepository {
       );
     } on PostgrestException catch (e) {
       if (_missingServerFeature(e)) throw const MeterSetupException();
+      rethrow;
+    }
+  }
+
+  static const _correctionSetup = MeterSetupException(
+      'Cần cập nhật hệ thống để mở khóa chỉ số đã lập hóa đơn. Hãy báo người quản trị.');
+
+  /// Sửa chỉ số đã dùng trong hóa đơn (chỉ chủ trọ). [apply] = false chỉ xem
+  /// trước ảnh hưởng tới các hóa đơn, không lưu gì. [startValue] `null` = số
+  /// đầu tự lấy từ số cuối lần ghi trước.
+  Future<MeterCorrectionResult> correctMeterReading({
+    required String roomId,
+    required MeterType type,
+    required DateTime periodMonth,
+    required double endValue,
+    double? startValue,
+    String? reason,
+    bool apply = false,
+  }) async {
+    try {
+      final json = await _client.rpc('correct_meter_reading', params: {
+        'p_room_id': roomId,
+        'p_type': type.dbValue,
+        'p_period': _dateOnly(periodMonth),
+        'p_end': endValue,
+        'p_start': startValue,
+        'p_reason': reason,
+        'p_apply': apply,
+      });
+      return MeterCorrectionResult.fromJson(
+          Map<String, dynamic>.from(json as Map));
+    } on PostgrestException catch (e) {
+      if (_missingServerFeature(e)) throw _correctionSetup;
+      rethrow;
+    }
+  }
+
+  /// Nhật ký các lần sửa chỉ số của một phòng, mới nhất trước. Máy chủ chưa
+  /// cài phần sửa chỉ số thì trả về rỗng.
+  Future<List<MeterCorrectionEntry>> fetchMeterCorrections({
+    required String roomId,
+    required MeterType type,
+  }) async {
+    try {
+      final rows = await _client.rpc('meter_correction_history', params: {
+            'p_room_id': roomId,
+            'p_type': type.dbValue,
+          }) as List? ??
+          const [];
+      return [
+        for (final row in rows)
+          MeterCorrectionEntry.fromJson(Map<String, dynamic>.from(row as Map)),
+      ];
+    } on PostgrestException catch (e) {
+      if (_missingServerFeature(e)) return const [];
       rethrow;
     }
   }

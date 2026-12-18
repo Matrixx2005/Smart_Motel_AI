@@ -28,6 +28,7 @@ import '../domain/invoice.dart';
 import '../domain/meter_type.dart';
 import 'meter_entry_tab.dart';
 import 'meter_stats_tab.dart';
+import 'widgets/meter_correction_dialog.dart';
 
 String _periodLabel(DateTime period) => 'Tháng ${period.month}/${period.year}';
 
@@ -399,6 +400,43 @@ class _InvoiceCard extends ConsumerWidget {
   final VoidCallback onChanged;
   final bool showPeriod;
 
+  /// Dòng tiền điện/nước tính từ chỉ số đồng hồ (có "số đầu → số cuối").
+  static MeterType? meterTypeOf(InvoiceItem item) => switch (item.itemType) {
+        InvoiceItemType.electricity when item.description.contains('→') =>
+          MeterType.electricity,
+        InvoiceItemType.water when item.description.contains('→') =>
+          MeterType.water,
+        _ => null,
+      };
+
+  Future<void> _correctMeter(
+      BuildContext context, WidgetRef ref, MeterType type) async {
+    final property = ref.read(currentPropertyProvider);
+    if (property == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final rows = await ref.read(billingRepositoryProvider).fetchMeterSheet(
+          propertyId: property.id, periodMonth: invoice.periodMonth);
+      final row = rows.where((r) => r.roomId == invoice.roomId).firstOrNull;
+      final cell = row?.cell(type);
+      if (!context.mounted) return;
+      if (row == null || cell == null || cell.currentValue == null) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text('Chưa tìm thấy chỉ số kỳ này của phòng.')));
+        return;
+      }
+      final saved = await showMeterCorrectionDialog(context,
+          roomId: row.roomId,
+          roomCode: row.roomCode,
+          type: type,
+          period: invoice.periodMonth,
+          cell: cell);
+      if (saved) onChanged();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(userErrorMessage(e))));
+    }
+  }
+
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -480,6 +518,7 @@ class _InvoiceCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canManage = ref.watch(canManageProvider);
+    final isOwner = ref.watch(isOwnerProvider);
     final isSettled = invoice.status == InvoiceStatus.paid ||
         invoice.status == InvoiceStatus.void_;
     final statusColor = switch (invoice.status) {
@@ -534,6 +573,19 @@ class _InvoiceCard extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(child: Text(item.description)),
+                        if (isOwner &&
+                            invoice.status != InvoiceStatus.void_ &&
+                            meterTypeOf(item) != null)
+                          IconButton(
+                            key: ValueKey(
+                                'invoice-meter-edit-${invoice.id}-${item.itemType.dbValue}'),
+                            tooltip: 'Mở khóa và sửa chỉ số',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(AppIcons.edit,
+                                size: 16, color: context.colors.warning),
+                            onPressed: () =>
+                                _correctMeter(context, ref, meterTypeOf(item)!),
+                          ),
                         Text(formatCurrency(item.amount)),
                       ],
                     ),
