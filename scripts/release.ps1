@@ -26,7 +26,7 @@ try {
     if ($settings.PSObject.Properties.Name | Where-Object { $_ -match 'SERVICE_ROLE|SECRET|PASSWORD|ACCESS_TOKEN' }) {
       throw 'Production client config contains a server secret.'
     }
-    Invoke-Check $Flutter @('build', 'web', '--release', '--no-pub', '--pwa-strategy=none', "--dart-define-from-file=$Config")
+    Invoke-Check $Flutter @('build', 'web', '--release', '--no-pub', '--no-wasm-dry-run', '--pwa-strategy=none', "--dart-define-from-file=$Config")
     Write-Host 'Build ready in build/web. Backend verification and acceptance must pass before publishing.'
   }
 } finally { Pop-Location }

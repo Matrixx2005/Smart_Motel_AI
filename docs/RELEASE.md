@@ -120,6 +120,20 @@ và mock Auth/Storage: không thay thế kiểm tra concurrency và Supabase sta
 Không cache dài index/bootstrap/main/push worker. Kiểm tra nâng cấp từ bản cũ,
 đăng ký push và trình duyệt đang mở lâu. Chỉ dùng public client key khi build.
 
+### Tự động cập nhật web (Cloudflare Pages)
+
+Mỗi lần đẩy lên `main`, workflow `.github/workflows/ci.yml` chạy kiểm thử; nếu đạt,
+job `deploy` build và đưa `build/web` lên project Pages `quan-li-nha-tro`. Pull
+request chỉ chạy kiểm thử, không deploy. Cần 4 repository secret trên GitHub
+(Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_API_TOKEN`: token Cloudflare chỉ có quyền *Account → Cloudflare Pages → Edit*.
+- `CLOUDFLARE_ACCOUNT_ID`: Account ID của tài khoản Cloudflare.
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`: đúng giá trị public trong `config/production.json`.
+
+Không đặt service-role hay mật khẩu database vào các secret này. Muốn deploy lại
+bản đang có: tab Actions → chọn lần chạy → *Re-run all jobs*.
+
 ## 5. Nghiệm thu trước khi mở cho người dùng
 
 - Hai chủ trọ, hai nhà có cùng mã phòng: không đọc/sửa chéo dữ liệu; staff chỉ làm

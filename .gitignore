@@ -29,3 +29,6 @@ build/
 !.env.example
 *.pem
 *.key
+
+# Wrangler local state
+/.wrangler/
