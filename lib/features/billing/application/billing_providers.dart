@@ -19,24 +19,27 @@ final billingRepositoryProvider = Provider<BillingRepository>((ref) {
 /// `DateTime(2026, 3, 1)` luôn trỏ cùng một provider instance.
 DateTime normalizePeriod(DateTime date) => DateTime(date.year, date.month, 1);
 
-/// Giá điện đang áp dụng của nhà trọ đang chọn. `null` nếu chưa cài.
+/// Giá điện áp dụng cho kỳ (tháng) đang xem. `null` nếu chưa cài.
 final currentElectricityRateProvider =
-    FutureProvider<PropertyRate?>((ref) async {
+    FutureProvider.family<PropertyRate?, DateTime>((ref, period) async {
   final property = ref.watch(currentPropertyProvider);
   if (property == null) return null;
-  return ref
-      .watch(billingRepositoryProvider)
-      .fetchCurrentRate(propertyId: property.id, type: MeterType.electricity);
+  return ref.watch(billingRepositoryProvider).fetchCurrentRate(
+      propertyId: property.id,
+      type: MeterType.electricity,
+      period: normalizePeriod(period));
 });
 
-/// Giá nước theo m³ đang áp dụng (chỉ có ý nghĩa khi
+/// Giá nước theo m³ áp dụng cho kỳ đang xem (chỉ có ý nghĩa khi
 /// `waterBillingMethod == perM3`). `null` nếu chưa cài.
-final currentWaterRateProvider = FutureProvider<PropertyRate?>((ref) async {
+final currentWaterRateProvider =
+    FutureProvider.family<PropertyRate?, DateTime>((ref, period) async {
   final property = ref.watch(currentPropertyProvider);
   if (property == null) return null;
-  return ref
-      .watch(billingRepositoryProvider)
-      .fetchCurrentRate(propertyId: property.id, type: MeterType.water);
+  return ref.watch(billingRepositoryProvider).fetchCurrentRate(
+      propertyId: property.id,
+      type: MeterType.water,
+      period: normalizePeriod(period));
 });
 
 /// Toàn bộ chỉ số điện/nước đã ghi trong kỳ [periodMonth] của nhà trọ

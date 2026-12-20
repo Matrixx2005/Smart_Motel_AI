@@ -103,19 +103,29 @@ class BillingRepository {
   // Giá điện / nước theo m³ (property_rates)
   // -------------------------------------------------------------
 
-  /// Giá đang áp dụng (dòng có `effective_from` gần nhất, không vượt
-  /// quá hôm nay) — hoặc `null` nếu chưa từng cài giá cho loại này.
+  /// Giá áp dụng cho kỳ [period] (mặc định tháng hiện tại): dòng có
+  /// `effective_from` gần nhất không vượt quá đầu kỳ — hoặc `null` nếu chưa
+  /// từng cài giá cho loại này.
+  ///
+  /// Cài lại giá trong cùng một kỳ sẽ thêm dòng mới cùng `effective_from`,
+  /// nên phải lấy dòng tạo sau cùng (giống cách máy chủ lập hóa đơn), nếu
+  /// không giá vừa sửa có thể không hiện ra.
   Future<PropertyRate?> fetchCurrentRate({
     required String propertyId,
     required MeterType type,
+    DateTime? period,
   }) async {
+    final now = DateTime.now();
+    final p = period ?? DateTime(now.year, now.month, 1);
     final rows = await _client
         .from('property_rates')
         .select()
         .eq('property_id', propertyId)
         .eq('meter_type', type.dbValue)
-        .lte('effective_from', _dateOnly(DateTime.now()))
+        .lte('effective_from', _dateOnly(DateTime(p.year, p.month, 1)))
         .order('effective_from', ascending: false)
+        .order('created_at', ascending: false)
+        .order('id', ascending: false)
         .limit(1);
 
     final list = rows as List;

@@ -53,6 +53,19 @@ class FakeBilling extends BillingRepository {
   final invoicedRooms = {'C1'};
   final saved = <SavedReading>[];
   final corrections = <CorrectionCall>[];
+  final settings = <({int? electricity, int? water})>[];
+
+  @override
+  Future<void> saveBillingSettings(
+      {required String propertyId,
+      required WaterBillingMethod method,
+      required DateTime effectiveFrom,
+      int? electricityPrice,
+      int? waterPrice,
+      int? waterPerPerson,
+      int? waterFlat}) async {
+    settings.add((electricity: electricityPrice, water: waterPrice));
+  }
   @override
   Future<void> saveMeterReading({
     required String roomId,
@@ -196,9 +209,9 @@ void main() {
         meterCorrectionsProvider.overrideWith((ref, key) async => const []),
         billingRepositoryProvider.overrideWithValue(fake),
         currentElectricityRateProvider
-            .overrideWith((ref) async => rate(MeterType.electricity, 3500)),
+            .overrideWith((ref, period) async => rate(MeterType.electricity, 3500)),
         currentWaterRateProvider
-            .overrideWith((ref) async => rate(MeterType.water, 15000)),
+            .overrideWith((ref, period) async => rate(MeterType.water, 15000)),
         meterSheetProvider.overrideWith((ref, period) async => period == now
             ? [
                 row('A1', previous: 100),
@@ -271,6 +284,25 @@ void main() {
     expect(fake.saved.single.value, 180.5);
     expect(fake.saved.single.start, isNull);
     expect(fake.saved.single.type, MeterType.electricity);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('price settings show the current price so it can be changed again',
+      (tester) async {
+    final fake = await mount(tester);
+    await tester.tap(find.byTooltip('Cài đặt giá điện/nước'));
+    await tester.pumpAndSettle();
+    final elec = find.byKey(const ValueKey('billing-electricity-price'));
+    final water = find.byKey(const ValueKey('billing-water-price'));
+    expect(tester.widget<TextField>(elec).controller!.text, '3500');
+    expect(tester.widget<TextField>(water).controller!.text, '15000');
+
+    // Only the changed price is saved as a new rate.
+    await tester.enterText(elec, '4000');
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(fake.settings.single.electricity, 4000);
+    expect(fake.settings.single.water, isNull);
     expect(tester.takeException(), isNull);
   });
 

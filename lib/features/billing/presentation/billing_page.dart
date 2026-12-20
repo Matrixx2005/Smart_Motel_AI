@@ -26,6 +26,7 @@ import '../data/invoice_html_builder.dart';
 import '../data/invoice_print.dart';
 import '../domain/invoice.dart';
 import '../domain/meter_type.dart';
+import '../domain/property_rate.dart';
 import 'meter_entry_tab.dart';
 import 'meter_stats_tab.dart';
 import 'widgets/meter_correction_dialog.dart';
@@ -149,7 +150,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                     type: MeterType.electricity,
                     period: _period,
                     rate: ref
-                        .watch(currentElectricityRateProvider)
+                        .watch(currentElectricityRateProvider(_period))
                         .valueOrNull
                         ?.unitPrice,
                   ),
@@ -159,7 +160,7 @@ class _BillingPageState extends ConsumerState<BillingPage> {
                           type: MeterType.water,
                           period: _period,
                           rate: ref
-                              .watch(currentWaterRateProvider)
+                              .watch(currentWaterRateProvider(_period))
                               .valueOrNull
                               ?.unitPrice,
                         )
@@ -930,6 +931,18 @@ class _BillingSettingsDialogState
   bool _saving = false;
   late DateTime _effectiveFrom = widget.period;
 
+  /// Kỳ mà ô đơn giá đang hiện giá của nó; người dùng gõ tay thì không ghi đè.
+  DateTime? _elecFilledFor, _waterFilledFor;
+  bool _elecEdited = false, _waterEdited = false;
+
+  /// Điền sẵn giá đang áp dụng cho kỳ đã chọn, để sửa lại giá thấy ngay số cũ.
+  void _prefill(PropertyRate? rate, TextEditingController c, bool edited,
+      DateTime? filledFor, void Function(DateTime) mark) {
+    if (edited || filledFor == _effectiveFrom) return;
+    c.text = rate?.unitPrice.toString() ?? '';
+    mark(_effectiveFrom);
+  }
+
   @override
   void dispose() {
     _elecPriceCtrl.dispose();
@@ -951,12 +964,27 @@ class _BillingSettingsDialogState
         return value;
       }
 
+      // Chỉ thêm mức giá mới khi khác giá đang áp dụng cho kỳ đó, để lưu
+      // lại cấu hình nước không sinh thêm dòng giá trùng.
+      final elecCurrent = ref
+          .read(currentElectricityRateProvider(_effectiveFrom))
+          .valueOrNull
+          ?.unitPrice;
+      final waterCurrent = ref
+          .read(currentWaterRateProvider(_effectiveFrom))
+          .valueOrNull
+          ?.unitPrice;
+      final elec = amount(_elecPriceCtrl);
+      final water = _method == WaterBillingMethod.perM3
+          ? amount(_waterPriceCtrl)
+          : null;
+
       await ref.read(billingRepositoryProvider).saveBillingSettings(
           propertyId: widget.property.id,
           method: _method,
           effectiveFrom: _effectiveFrom,
-          electricityPrice: amount(_elecPriceCtrl),
-          waterPrice: amount(_waterPriceCtrl),
+          electricityPrice: elec == elecCurrent ? null : elec,
+          waterPrice: water == waterCurrent ? null : water,
           waterPerPerson: amount(_waterPerPersonCtrl),
           waterFlat: amount(_waterFlatCtrl));
 
@@ -976,8 +1004,17 @@ class _BillingSettingsDialogState
 
   @override
   Widget build(BuildContext context) {
-    final elecRateAsync = ref.watch(currentElectricityRateProvider);
-    final waterRateAsync = ref.watch(currentWaterRateProvider);
+    final elecRateAsync =
+        ref.watch(currentElectricityRateProvider(_effectiveFrom));
+    final waterRateAsync = ref.watch(currentWaterRateProvider(_effectiveFrom));
+    if (elecRateAsync case AsyncData(:final value)) {
+      _prefill(value, _elecPriceCtrl, _elecEdited, _elecFilledFor,
+          (p) => _elecFilledFor = p);
+    }
+    if (waterRateAsync case AsyncData(:final value)) {
+      _prefill(value, _waterPriceCtrl, _waterEdited, _waterFilledFor,
+          (p) => _waterFilledFor = p);
+    }
 
     return AlertDialog(
       title: const Text('Cài đặt giá điện / nước'),
@@ -1027,7 +1064,9 @@ class _BillingSettingsDialogState
                 loading: () => const LinearProgressIndicator(),
                 error: (e, _) => Text(userErrorMessage(e)),
                 data: (rate) => TextField(
+                  key: const ValueKey('billing-electricity-price'),
                   controller: _elecPriceCtrl,
+                  onChanged: (_) => _elecEdited = true,
                   decoration: InputDecoration(
                     labelText: 'Đơn giá điện (đ/kWh)',
                     hintText: rate != null
@@ -1064,7 +1103,9 @@ class _BillingSettingsDialogState
                   loading: () => const LinearProgressIndicator(),
                   error: (e, _) => Text(userErrorMessage(e)),
                   data: (rate) => TextField(
+                    key: const ValueKey('billing-water-price'),
                     controller: _waterPriceCtrl,
+                    onChanged: (_) => _waterEdited = true,
                     decoration: InputDecoration(
                       labelText: 'Đơn giá nước (đ/m³)',
                       hintText: rate != null
