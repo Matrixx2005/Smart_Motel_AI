@@ -10,6 +10,7 @@ import '../../../core/utils/user_error.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../members/application/member_providers.dart';
 import '../application/billing_providers.dart';
+import '../data/meter_photo_picker.dart';
 import '../domain/meter_correction.dart';
 import '../domain/meter_sheet.dart';
 import '../domain/meter_type.dart';
@@ -451,6 +452,16 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
       })
         if (query.isEmpty || r.roomCode.toLowerCase().contains(query)) r,
     ];
+    // 3 tháng trước kỳ đang nhập: để báo số tăng/giảm bất thường ngay khi gõ.
+    final history = ref
+            .watch(meterUsageProvider((
+              from: DateTime(widget.period.year, widget.period.month - 3),
+              to: DateTime(widget.period.year, widget.period.month - 1),
+            )))
+            .valueOrNull ??
+        const <MeterUsage>[];
+    final photos =
+        ref.watch(meterPhotosProvider(widget.period)).valueOrNull ?? const {};
     final unit = widget.type.unit;
     final isElectric = widget.type == MeterType.electricity;
     final accent = isElectric ? context.colors.warning : context.colors.info;
@@ -538,6 +549,10 @@ class _MeterEntryTabState extends ConsumerState<MeterEntryTab> {
                   draft: _draft(row),
                   check: checks[row.roomId]!,
                   rate: widget.rate,
+                  baseline: usageBaseline(
+                      history, row.roomId, widget.type, widget.period),
+                  period: widget.period,
+                  photoPath: photos['${row.roomId}|${widget.type.dbValue}'],
                   onChanged: () => setState(() => _draft(row).saveError = null),
                   onNext: () {
                     if (next != null && checks[next.roomId]!.editable) {
@@ -674,8 +689,18 @@ class _MeterRow extends StatelessWidget {
     required this.onChanged,
     required this.onNext,
     this.rate,
+    this.baseline,
+    required this.period,
+    this.photoPath,
   });
 
+  final DateTime period;
+
+  /// Ảnh đồng hồ đã gắn với chỉ số này (đường dẫn trong kho ảnh).
+  final String? photoPath;
+
+  /// Trung bình tiêu thụ 3 tháng trước, để báo số bất thường khi nhập.
+  final double? baseline;
   final MeterSheetRow row;
   final MeterType type;
   final _Draft draft;
@@ -695,6 +720,8 @@ class _MeterRow extends StatelessWidget {
     final editable = check.editable;
     final saved = !check.dirty && cell.currentValue != null && error == null;
     final consumption = check.consumption;
+    final alert =
+        error == null ? usageAlert(consumption, baseline, type) : null;
     final lastEdit = cell.lastEdit;
 
     final room = Column(
@@ -822,6 +849,21 @@ class _MeterRow extends StatelessWidget {
                 ? 'Tiêu thụ'
                 : formatCurrency((consumption * rate!).round()),
             style: muted),
+        if (alert != null)
+          Tooltip(
+            message: '$alert. Kiểm tra lại đồng hồ hoặc rò rỉ.',
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(AppIcons.warningAmber,
+                  size: 14, color: context.colors.warning),
+              const SizedBox(width: 2),
+              Text('Bất thường',
+                  key: ValueKey('meter-alert-${row.roomId}'),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: context.colors.warning)),
+            ]),
+          ),
       ],
     );
 
@@ -853,6 +895,15 @@ class _MeterRow extends StatelessWidget {
                           : const SizedBox.shrink(),
     );
 
+    final photo = _MeterPhoto(
+      roomId: row.roomId,
+      roomCode: row.roomCode,
+      type: type,
+      period: period,
+      path: photoPath,
+      saved: cell.currentValue != null && !check.dirty,
+    );
+
     final border = error != null || check.reasonError != null
         ? context.colors.danger
         : check.dirty
@@ -877,7 +928,8 @@ class _MeterRow extends StatelessWidget {
               SizedBox(width: 220, child: end),
               const Spacer(),
               SizedBox(width: 130, child: usage),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
+              photo,
               Padding(padding: const EdgeInsets.only(top: 10), child: status),
             ]),
             if (reason != null)
@@ -893,7 +945,8 @@ class _MeterRow extends StatelessWidget {
             Row(children: [
               Expanded(child: room),
               usage,
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
+              photo,
               status,
             ]),
             const SizedBox(height: 10),
@@ -909,6 +962,130 @@ class _MeterRow extends StatelessWidget {
           ],
         );
       }),
+    );
+  }
+}
+
+/// Nút ảnh đồng hồ của một chỉ số: chụp và gắn ảnh khi chỉ số đã lưu, bấm vào
+/// ảnh đã gắn để xem hoặc chụp lại. Ảnh là bằng chứng khi người thuê thắc mắc.
+class _MeterPhoto extends ConsumerStatefulWidget {
+  const _MeterPhoto({
+    required this.roomId,
+    required this.roomCode,
+    required this.type,
+    required this.period,
+    required this.path,
+    required this.saved,
+  });
+
+  final String roomId, roomCode;
+  final MeterType type;
+  final DateTime period;
+  final String? path;
+  final bool saved;
+
+  @override
+  ConsumerState<_MeterPhoto> createState() => _MeterPhotoState();
+}
+
+class _MeterPhotoState extends ConsumerState<_MeterPhoto> {
+  bool _busy = false;
+
+  Future<void> _capture() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final image = await pickMeterPhoto();
+      if (image == null) return;
+      await ref.read(billingRepositoryProvider).uploadMeterPhoto(
+            roomId: widget.roomId,
+            type: widget.type,
+            period: widget.period,
+            bytes: image.bytes,
+            mimeType: image.mimeType,
+          );
+      ref.invalidate(meterPhotosProvider(widget.period));
+      messenger.showSnackBar(SnackBar(
+          content: Text('Đã lưu ảnh đồng hồ phòng ${widget.roomCode}.')));
+    } on FormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(userErrorMessage(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _view() async {
+    final retake = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Đồng hồ ${widget.type.label.toLowerCase()} phòng '
+            '${widget.roomCode} · ${_month(widget.period)}'),
+        content: SizedBox(
+          width: 480,
+          child: FutureBuilder<String>(
+            future:
+                ref.read(billingRepositoryProvider).meterPhotoUrl(widget.path!),
+            builder: (context, snap) {
+              if (snap.hasError) {
+                return const Text('Không tải được ảnh. Thử lại sau.');
+              }
+              if (!snap.hasData) {
+                return const SizedBox(
+                    height: 200,
+                    child: Center(child: CircularProgressIndicator()));
+              }
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: InteractiveViewer(
+                  child: Image.network(snap.data!,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) =>
+                          const Text('Không tải được ảnh. Thử lại sau.')),
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+              onPressed: () => Navigator.pop(context, true),
+              icon: const Icon(AppIcons.photoCamera, size: 18),
+              label: const Text('Chụp lại')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Đóng')),
+        ],
+      ),
+    );
+    if (retake == true && mounted) await _capture();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!meterPhotoSupported && widget.path == null) {
+      return const SizedBox(width: 4);
+    }
+    if (_busy) {
+      return const SizedBox(
+          width: 40,
+          height: 40,
+          child: Padding(
+              padding: EdgeInsets.all(11),
+              child: CircularProgressIndicator(strokeWidth: 2)));
+    }
+    final has = widget.path != null;
+    return IconButton(
+      key: ValueKey('meter-photo-${widget.roomId}'),
+      tooltip: has
+          ? 'Xem ảnh đồng hồ'
+          : widget.saved
+              ? 'Chụp ảnh đồng hồ'
+              : 'Lưu chỉ số trước rồi chụp ảnh đồng hồ',
+      onPressed: has ? _view : (widget.saved ? _capture : null),
+      icon: Icon(has ? AppIcons.image : AppIcons.photoCamera,
+          size: 20, color: has ? context.colors.info : null),
     );
   }
 }

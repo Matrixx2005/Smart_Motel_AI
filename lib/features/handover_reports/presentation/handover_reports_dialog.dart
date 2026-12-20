@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../core/utils/user_error.dart';
 import 'package:flutter/material.dart';
@@ -323,7 +324,7 @@ class _HandoverFormDialogState extends ConsumerState<_HandoverFormDialog> {
     setState(() => _submitting = true);
     final compensation = _compensationCtrl.text.trim().isEmpty
         ? null
-        : int.tryParse(_compensationCtrl.text.trim());
+        : parseMoney(_compensationCtrl.text);
     try {
       await ref.read(handoverRepositoryProvider).createReport(
             contractId: widget.contract.id,
@@ -477,6 +478,7 @@ class _HandoverFormDialogState extends ConsumerState<_HandoverFormDialog> {
                 Expanded(
                   child: TextFormField(
                     controller: _compensationCtrl,
+                    inputFormatters: const [MoneyInputFormatter()],
                     decoration: const InputDecoration(labelText: 'Đền bù (đ)'),
                     keyboardType: TextInputType.number,
                   ),

@@ -10,42 +10,16 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/stat_card.dart';
 import '../../billing/application/billing_providers.dart';
 import '../../billing/data/billing_repository.dart';
-import '../../expenses/application/expense_providers.dart';
-import '../../expenses/domain/expense.dart';
 import '../../properties/application/multi_property_providers.dart';
 import '../../properties/application/property_providers.dart';
 import '../../properties/domain/property_summary.dart';
 import '../../rooms/application/room_providers.dart';
 import '../../rooms/domain/room.dart';
-import '../data/csv_builder.dart';
-import '../data/csv_export.dart';
+import 'profit_section.dart';
 
-const _monthNames = [
-  '',
-  'Tháng 1',
-  'Tháng 2',
-  'Tháng 3',
-  'Tháng 4',
-  'Tháng 5',
-  'Tháng 6',
-  'Tháng 7',
-  'Tháng 8',
-  'Tháng 9',
-  'Tháng 10',
-  'Tháng 11',
-  'Tháng 12',
-];
-
-/// Trang "Báo cáo": tổng số phòng/phòng trống/đang thuê + tỷ lệ lấp
-/// đầy, biểu đồ doanh thu 6 tháng gần nhất, bảng Chi phí & Lợi nhuận
-/// theo tháng (Lợi nhuận = Doanh thu - Chi phí, xem `features/expenses`),
-/// tổng công nợ hiện tại, và nút xuất CSV (mở được bằng Excel) tổng
-/// hợp toàn bộ các phần trên.
-///
-/// Xuất PDF chưa làm ở bản này — cần thêm package `pdf`/`printing`
-/// (phải chạy `flutter pub get`, hiện chưa có công cụ chạy lệnh đó
-/// thay cho bạn); CSV xuất ra mở trực tiếp bằng Excel là giải pháp
-/// tạm trong lúc chưa thêm package.
+/// Trang "Báo cáo": thống kê phòng, doanh thu 6 tháng, lãi lỗ theo tháng
+/// (phải thu, đã thu, chi phí, lợi nhuận, lấp đầy), chi phí theo loại, công nợ
+/// và so sánh các nhà trọ. Nút "Xuất Excel" tải file .xlsx nhiều trang tính.
 class ReportsPage extends ConsumerWidget {
   const ReportsPage({super.key});
 
@@ -53,9 +27,7 @@ class ReportsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final property = ref.watch(currentPropertyProvider);
     final canExport = ref.watch(roomsProvider).hasValue &&
-        ref.watch(dashboardStatsProvider).hasValue &&
-        ref.watch(revenueSeriesProvider).hasValue &&
-        ref.watch(expenseSeriesProvider).hasValue;
+        ref.watch(dashboardStatsProvider).hasValue;
 
     return Scaffold(
       appBar: WorkspaceAppBar(
@@ -65,9 +37,11 @@ class ReportsPage extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
-                onPressed: canExport ? () => _exportCsv(context, ref) : null,
+                key: const ValueKey('report-export-excel'),
+                onPressed:
+                    canExport ? () => exportReportExcel(context, ref) : null,
                 icon: const Icon(AppIcons.download),
-                label: const Text('Xuất CSV'),
+                label: const Text('Xuất Excel'),
               ),
             ),
         ],
@@ -76,67 +50,6 @@ class ReportsPage extends ConsumerWidget {
           ? const Center(child: Text('Bạn chưa có nhà trọ nào.'))
           : const _ReportsBody(),
     );
-  }
-
-  Future<void> _exportCsv(BuildContext context, WidgetRef ref) async {
-    final rooms = ref.read(roomsProvider).valueOrNull ?? const <Room>[];
-    final stats = ref.read(dashboardStatsProvider).valueOrNull;
-    final revenue =
-        ref.read(revenueSeriesProvider).valueOrNull ?? const <MonthlyRevenue>[];
-    final expenses =
-        ref.read(expenseSeriesProvider).valueOrNull ?? const <MonthlyExpense>[];
-    // Phần tử cuối của [expenseSeriesProvider] luôn là tháng hiện tại
-    // (xem `ExpenseRepository.fetchExpenseSeries`), nên dùng lại thay
-    // vì phải watch thêm `monthlyExpenseTotalProvider` chỉ cho CSV.
-    final monthlyExpense = expenses.isEmpty ? 0 : expenses.last.amount;
-
-    final occupied = rooms.where((r) => r.status == RoomStatus.occupied).length;
-    final available =
-        rooms.where((r) => r.status == RoomStatus.available).length;
-    final maintenance =
-        rooms.where((r) => r.status == RoomStatus.maintenance).length;
-
-    final rows = <List<Object?>>[
-      ['BÁO CÁO NHÀ TRỌ', DateTime.now().toString().split(' ').first],
-      [],
-      ['Tổng số phòng', rooms.length],
-      ['Phòng trống', available],
-      ['Phòng đang thuê', occupied],
-      ['Phòng đang sửa', maintenance],
-      [
-        'Tỷ lệ lấp đầy (%)',
-        rooms.isEmpty ? 0 : (occupied / rooms.length * 100).toStringAsFixed(1),
-      ],
-      [],
-      ['Doanh thu tháng này', stats?.revenueThisMonth ?? 0],
-      ['Chi phí tháng này', monthlyExpense],
-      ['Lợi nhuận tháng này', (stats?.revenueThisMonth ?? 0) - monthlyExpense],
-      ['Tổng công nợ hiện tại', stats?.outstandingDebt ?? 0],
-      [],
-      [
-        'Doanh thu - Chi phí - Lợi nhuận theo tháng (${revenue.length} tháng gần nhất)'
-      ],
-      ['Tháng', 'Doanh thu', 'Chi phí', 'Lợi nhuận'],
-      for (var i = 0; i < revenue.length; i++)
-        [
-          '${revenue[i].month.month}/${revenue[i].month.year}',
-          revenue[i].amount,
-          i < expenses.length ? expenses[i].amount : 0,
-          revenue[i].amount - (i < expenses.length ? expenses[i].amount : 0),
-        ],
-    ];
-
-    final ok = downloadCsv(
-      'bao_cao_nha_tro_${DateTime.now().millisecondsSinceEpoch}.csv',
-      buildCsv(rows),
-    );
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-            ok ? 'Đã xuất file CSV.' : 'Xuất file chỉ hỗ trợ trên bản web.'),
-      ));
-    }
   }
 }
 
@@ -148,7 +61,6 @@ class _ReportsBody extends ConsumerWidget {
     final roomsAsync = ref.watch(roomsProvider);
     final statsAsync = ref.watch(dashboardStatsProvider);
     final revenueAsync = ref.watch(revenueSeriesProvider);
-    final expenseAsync = ref.watch(expenseSeriesProvider);
     final propertyCount =
         ref.watch(myPropertiesProvider).valueOrNull?.length ?? 1;
 
@@ -186,30 +98,7 @@ class _ReportsBody extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 32),
-          Text('Chi phí & Lợi nhuận theo tháng',
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: revenueAsync.when(
-                loading: () => const LinearProgressIndicator(),
-                error: (error, _) => LoadFailure(
-                    message: 'Chưa tải được doanh thu.',
-                    onRetry: () => ref.invalidate(revenueSeriesProvider)),
-                data: (revenueSeries) => expenseAsync.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (error, _) => LoadFailure(
-                      message: 'Chưa tải được chi phí.',
-                      onRetry: () => ref.invalidate(expenseSeriesProvider)),
-                  data: (expenseSeries) => _ProfitTable(
-                    revenue: revenueSeries,
-                    expense: expenseSeries,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          const ProfitSection(),
           const SizedBox(height: 32),
           Text('Công nợ', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
@@ -436,87 +325,6 @@ class _RoomStatsRow extends StatelessWidget {
 /// `BillingRepository.fetchRevenueSeries` /
 /// `ExpenseRepository.fetchExpenseSeries`), nên ghép thẳng theo index
 /// mà không cần dò theo tháng.
-class _ProfitTable extends StatelessWidget {
-  const _ProfitTable({required this.revenue, required this.expense});
-
-  final List<MonthlyRevenue> revenue;
-  final List<MonthlyExpense> expense;
-
-  @override
-  Widget build(BuildContext context) {
-    if (revenue.isEmpty) {
-      return const Text('Chưa có dữ liệu.');
-    }
-
-    final totalRevenue = revenue.fold<int>(0, (sum, p) => sum + p.amount);
-    final totalExpense = expense.fold<int>(0, (sum, p) => sum + p.amount);
-    final totalProfit = totalRevenue - totalExpense;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columns: const [
-              DataColumn(label: Text('Tháng')),
-              DataColumn(label: Text('Doanh thu'), numeric: true),
-              DataColumn(label: Text('Chi phí'), numeric: true),
-              DataColumn(label: Text('Lợi nhuận'), numeric: true),
-            ],
-            rows: List.generate(revenue.length, (i) {
-              final r = revenue[i].amount;
-              final e = i < expense.length ? expense[i].amount : 0;
-              final profit = r - e;
-              return DataRow(cells: [
-                DataCell(Text(
-                    '${_monthNames[revenue[i].month.month]} ${revenue[i].month.year}')),
-                DataCell(Text(formatCurrency(r))),
-                DataCell(Text(formatCurrency(e))),
-                DataCell(
-                  Text(
-                    formatCurrency(profit),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: profit < 0
-                          ? context.colors.danger
-                          : context.colors.success,
-                    ),
-                  ),
-                ),
-              ]);
-            }),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 24,
-          runSpacing: 8,
-          children: [
-            Text(
-              'Tổng doanh thu: ${formatCurrency(totalRevenue)}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            Text(
-              'Tổng chi phí: ${formatCurrency(totalExpense)}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            Text(
-              'Tổng lợi nhuận: ${formatCurrency(totalProfit)}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: totalProfit < 0
-                    ? context.colors.danger
-                    : context.colors.success,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
 /// Biểu đồ cột tự vẽ (không dùng package biểu đồ) — đủ cho 6 cột,
 /// tránh thêm dependency mới khi hiện chưa có cách chạy
 /// `flutter pub get` thay người dùng.

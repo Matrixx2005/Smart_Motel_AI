@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/utils/user_error.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -133,6 +135,42 @@ class BillingRepository {
     return PropertyRate.fromJson(list.first as Map<String, dynamic>);
   }
 
+  /// Tổng hóa đơn đã lập (trừ hóa đơn hủy) theo kỳ, từ [from] đến [to].
+  Future<Map<DateTime, int>> fetchBilledByMonth({
+    required String propertyId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final rows = await _client
+        .from('invoices')
+        .select('period_month, total, rooms!inner(property_id)')
+        .eq('rooms.property_id', propertyId)
+        .neq('status', 'void')
+        .gte('period_month', _dateOnly(DateTime(from.year, from.month)))
+        .lte('period_month', _dateOnly(DateTime(to.year, to.month)));
+    final out = <DateTime, int>{};
+    for (final r in rows as List) {
+      final d = DateTime.parse(r['period_month'] as String);
+      final m = DateTime(d.year, d.month);
+      out[m] = (out[m] ?? 0) + _asInt(r['total']);
+    }
+    return out;
+  }
+
+  /// Mọi mức giá điện/nước đã lưu của nhà trọ, theo thứ tự lưu.
+  Future<List<PropertyRate>> fetchRateHistory(String propertyId) async {
+    final rows = await _client
+        .from('property_rates')
+        .select()
+        .eq('property_id', propertyId)
+        .order('effective_from')
+        .order('created_at')
+        .order('id');
+    return (rows as List)
+        .map((r) => PropertyRate.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
+
   /// Thêm một mức giá mới, mặc định áp dụng từ đầu tháng hiện tại. Không sửa/xóa giá
   /// cũ (xem lưu ý lịch sử giá trong `PropertyRate`).
   Future<void> setCurrentRate({
@@ -255,6 +293,115 @@ class BillingRepository {
       rethrow;
     }
   }
+
+  /// Hóa đơn từ kỳ [from] trở đi có dòng tiền điện/nước đang tính theo đơn
+  /// giá khác giá hiện có hiệu lực (chỉ chủ trọ). [apply] = true thì tính lại
+  /// các hóa đơn không bị chặn; trả về danh sách như lúc xem trước.
+  Future<List<RepriceInvoice>> repriceMeterInvoices({
+    required String propertyId,
+    required DateTime from,
+    bool apply = false,
+  }) async {
+    try {
+      final json = await _client.rpc('reprice_meter_invoices', params: {
+        'p_property_id': propertyId,
+        'p_from': _dateOnly(DateTime(from.year, from.month, 1)),
+        'p_apply': apply,
+      });
+      final map = Map<String, dynamic>.from(json as Map);
+      return [
+        for (final i in (map['invoices'] as List? ?? const []))
+          RepriceInvoice.fromJson(Map<String, dynamic>.from(i as Map)),
+      ];
+    } on PostgrestException catch (e) {
+      if (_missingServerFeature(e)) return const [];
+      rethrow;
+    }
+  }
+
+  /// Hóa đơn có chỉ số nhưng thiếu dòng tiền điện/nước. [apply] = true thì
+  /// thêm các dòng tính được (chỉ chủ trọ). Máy chủ chưa cài thì trả về rỗng.
+  Future<List<MissingMeterInvoice>> fillMissingMeterLines({
+    required String propertyId,
+    bool apply = false,
+  }) async {
+    try {
+      final json = await _client.rpc('fill_missing_meter_lines',
+          params: {'p_property_id': propertyId, 'p_apply': apply});
+      final map = Map<String, dynamic>.from(json as Map);
+      return [
+        for (final i in (map['invoices'] as List? ?? const []))
+          MissingMeterInvoice.fromJson(Map<String, dynamic>.from(i as Map)),
+      ];
+    } on PostgrestException catch (e) {
+      if (_missingServerFeature(e)) return const [];
+      rethrow;
+    }
+  }
+
+  /// Đường dẫn ảnh đồng hồ của các chỉ số trong kỳ, theo `roomId|loại`.
+  Future<Map<String, String>> fetchMeterPhotos({
+    required String propertyId,
+    required DateTime period,
+  }) async {
+    final rows = await _client
+        .from('meter_readings')
+        .select('room_id, meter_type, photo_url, rooms!inner(property_id)')
+        .eq('rooms.property_id', propertyId)
+        .eq('period_month', _dateOnly(DateTime(period.year, period.month, 1)))
+        .not('photo_url', 'is', null);
+    return {
+      for (final r in rows as List)
+        '${r['room_id']}|${r['meter_type']}': r['photo_url'] as String,
+    };
+  }
+
+  /// Tải ảnh đồng hồ lên kho riêng rồi gắn vào chỉ số đã lưu. Ảnh cũ (nếu có)
+  /// được dọn sau khi gắn ảnh mới thành công.
+  Future<void> uploadMeterPhoto({
+    required String roomId,
+    required MeterType type,
+    required DateTime period,
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    final ext = switch (mimeType) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => 'jpg',
+    };
+    final month = _dateOnly(DateTime(period.year, period.month, 1));
+    final path = '$roomId/$month-${type.dbValue}-'
+        '${DateTime.now().microsecondsSinceEpoch}.$ext';
+    final bucket = _client.storage.from(_meterPhotosBucket);
+    await bucket.uploadBinary(path, bytes,
+        fileOptions: FileOptions(contentType: mimeType));
+    final String? old;
+    try {
+      old = await _client.rpc('set_meter_photo', params: {
+        'p_room_id': roomId,
+        'p_type': type.dbValue,
+        'p_period': month,
+        'p_path': path,
+      }) as String?;
+    } catch (_) {
+      try {
+        await bucket.remove([path]);
+      } catch (_) {/* file mồ côi, không ảnh hưởng dữ liệu */}
+      rethrow;
+    }
+    if (old != null && old != path) {
+      try {
+        await bucket.remove([old]);
+      } catch (_) {/* nhân viên không có quyền xóa: giữ file cũ */}
+    }
+  }
+
+  /// Link xem ảnh đồng hồ có hạn 10 phút.
+  Future<String> meterPhotoUrl(String path) =>
+      _client.storage.from(_meterPhotosBucket).createSignedUrl(path, 600);
+
+  static const _meterPhotosBucket = 'meter-photos';
 
   /// Nhật ký các lần sửa chỉ số của một phòng, mới nhất trước. Máy chủ chưa
   /// cài phần sửa chỉ số thì trả về rỗng.
@@ -388,7 +535,9 @@ class BillingRepository {
         _client
             .from('property_rates')
             .select('meter_type,unit_price,effective_from')
-            .eq('property_id', propertyId),
+            .eq('property_id', propertyId)
+            .order('created_at')
+            .order('id'),
         _readMeterRows(propertyId, upTo: to),
       ]);
       return buildMeterUsage(

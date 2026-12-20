@@ -194,6 +194,24 @@ void main() {
       );
     },
   );
+  testWidgets('dashboard lists each expiring contract with a renew button',
+      (tester) async {
+    final end = today.add(const Duration(days: 2));
+    await mount(
+        tester,
+        const Scaffold(
+            body: SingleChildScrollView(
+                child: ContractExpiryNotice(listContracts: true))));
+    expect(find.text('Phòng P1'), findsOneWidget);
+    expect(
+        find.text('(chưa có người thuê) · hết hạn '
+            '${end.day}/${end.month}/${end.year} · Còn 2 ngày'),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('renew-c')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RenewContractDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('no warning for undated or ended contracts', (tester) async {
     repository.rows = [
       fixture(null),
@@ -268,11 +286,20 @@ void main() {
           .widget<ContractDateField>(find.byType(ContractDateField))
           .onChanged(today.add(const Duration(days: 90)));
       await tester.pumpAndSettle();
+      // A minus sign cannot be typed into a money field at all.
       await tester.enterText(find.byType(TextFormField), '-1');
-      await tester.tap(find.text('Lưu gia hạn'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      expect(
+          tester
+              .widget<TextFormField>(find.byType(TextFormField))
+              .controller!
+              .text,
+          '1');
+      // Amounts are grouped while typing, Vietnamese style.
+      await tester.enterText(find.byType(TextFormField), '2000000');
+      await tester.pump();
+      expect(find.text('2.000.000'), findsOneWidget);
       expect(repository.renewals, 0);
-      expect(find.text('Nhập số tiền từ 0 trở lên.'), findsOneWidget);
       repository.fail = true;
       await tester.enterText(find.byType(TextFormField), '2000000');
       await tester.tap(find.text('Lưu gia hạn'));

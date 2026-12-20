@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../core/utils/user_error.dart';
 import 'package:flutter/material.dart';
@@ -189,9 +190,8 @@ class _AmendmentFormDialogState extends ConsumerState<_AmendmentFormDialog> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _submitting = true);
-    final newRent = _newRentCtrl.text.trim().isEmpty
-        ? null
-        : int.tryParse(_newRentCtrl.text.trim());
+    final newRent =
+        _newRentCtrl.text.trim().isEmpty ? null : parseMoney(_newRentCtrl.text);
     try {
       await ref.read(contractAmendmentRepositoryProvider).createAmendment(
             contractId: widget.contract.id,
@@ -269,12 +269,13 @@ class _AmendmentFormDialogState extends ConsumerState<_AmendmentFormDialog> {
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _newRentCtrl,
+                    inputFormatters: const [MoneyInputFormatter()],
                     decoration:
                         const InputDecoration(labelText: 'Giá thuê mới (đ) *'),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       if (_type != AmendmentType.rentChange) return null;
-                      final n = int.tryParse(v?.trim() ?? '');
+                      final n = parseMoney(v);
                       if (n == null || n < 0) return 'Nhập số tiền hợp lệ';
                       return null;
                     },

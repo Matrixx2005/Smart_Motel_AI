@@ -1,3 +1,4 @@
+import '../../../../core/utils/money_input.dart';
 import 'package:quan_li_nha_tro/core/theme/app_theme.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../../core/utils/user_error.dart';
@@ -208,7 +209,7 @@ class _DepositEntryDialogState extends ConsumerState<_DepositEntryDialog> {
   void initState() {
     super.initState();
     _amountCtrl = TextEditingController(
-      text: widget.contract.depositAmount.toString(),
+      text: formatMoneyInput(widget.contract.depositAmount),
     );
   }
 
@@ -228,7 +229,7 @@ class _DepositEntryDialogState extends ConsumerState<_DepositEntryDialog> {
     });
     try {
       final repo = ref.read(paymentRepositoryProvider);
-      final amount = int.parse(_amountCtrl.text.trim());
+      final amount = parseMoney(_amountCtrl.text)!;
       final reference = _referenceCtrl.text.trim().isEmpty
           ? null
           : _referenceCtrl.text.trim();
@@ -296,6 +297,7 @@ class _DepositEntryDialogState extends ConsumerState<_DepositEntryDialog> {
                 children: [
                   TextFormField(
                     controller: _amountCtrl,
+                    inputFormatters: const [MoneyInputFormatter()],
                     enabled: !_saving,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
@@ -303,7 +305,7 @@ class _DepositEntryDialogState extends ConsumerState<_DepositEntryDialog> {
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) return 'Bắt buộc';
-                      final amount = int.tryParse(v.trim());
+                      final amount = parseMoney(v);
                       if (amount == null || amount <= 0) {
                         return 'Nhập số tiền lớn hơn 0.';
                       }

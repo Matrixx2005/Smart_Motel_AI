@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../core/utils/user_error.dart';
 import '../../../shared/widgets/workspace_app_bar.dart';
@@ -608,7 +609,7 @@ class _RoomFormDialogState extends ConsumerState<_RoomFormDialog> {
     _areaController =
         TextEditingController(text: room?.areaM2?.toString() ?? '');
     _rentController =
-        TextEditingController(text: room?.baseRent.toString() ?? '');
+        TextEditingController(text: formatMoneyInput(room?.baseRent));
     _notesController = TextEditingController(text: room?.notes ?? '');
     _status = room?.status ?? RoomStatus.available;
     _amenities = List.of(room?.amenities ?? const []);
@@ -635,7 +636,7 @@ class _RoomFormDialogState extends ConsumerState<_RoomFormDialog> {
     final area = _areaController.text.trim().isEmpty
         ? null
         : double.tryParse(_areaController.text.trim());
-    final rent = int.parse(_rentController.text.trim());
+    final rent = parseMoney(_rentController.text)!;
     final notes = _notesController.text.trim().isEmpty
         ? null
         : _notesController.text.trim();
@@ -721,11 +722,12 @@ class _RoomFormDialogState extends ConsumerState<_RoomFormDialog> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _rentController,
+                  inputFormatters: const [MoneyInputFormatter()],
                   keyboardType: TextInputType.number,
                   decoration:
                       const InputDecoration(labelText: 'Giá thuê (đ/tháng) *'),
                   validator: (v) {
-                    final n = int.tryParse(v?.trim() ?? '');
+                    final n = parseMoney(v);
                     if (n == null || n < 0) return 'Nhập số tiền hợp lệ';
                     return null;
                   },
@@ -857,7 +859,7 @@ class _BulkAddRoomsDialogState extends ConsumerState<_BulkAddRoomsDialog> {
             codePrefix: _prefixController.text.trim(),
             fromNumber: from,
             toNumber: to,
-            baseRent: int.parse(_rentController.text.trim()),
+            baseRent: parseMoney(_rentController.text)!,
             floor: _floorController.text.trim().isEmpty
                 ? null
                 : int.tryParse(_floorController.text.trim()),
@@ -939,11 +941,12 @@ class _BulkAddRoomsDialogState extends ConsumerState<_BulkAddRoomsDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _rentController,
+                inputFormatters: const [MoneyInputFormatter()],
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                     labelText: 'Giá thuê (đ/tháng, áp dụng cho tất cả) *'),
                 validator: (v) {
-                  final n = int.tryParse(v?.trim() ?? '');
+                  final n = parseMoney(v);
                   if (n == null || n < 0) return 'Nhập số tiền hợp lệ';
                   return null;
                 },

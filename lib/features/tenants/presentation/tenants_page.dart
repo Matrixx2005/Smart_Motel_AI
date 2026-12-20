@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../core/utils/operation_identity.dart';
 import '../../../core/utils/user_error.dart';
@@ -980,9 +981,9 @@ class _CreateContractDialogState extends ConsumerState<_CreateContractDialog> {
     setState(() {
       _selectedRoomId = room?.id;
       if (room != null) {
-        _monthlyRentCtrl.text = room.baseRent.toString();
+        _monthlyRentCtrl.text = formatMoneyInput(room.baseRent);
         if (_depositCtrl.text.isEmpty) {
-          _depositCtrl.text = room.baseRent.toString();
+          _depositCtrl.text = formatMoneyInput(room.baseRent);
         }
       }
     });
@@ -1019,8 +1020,8 @@ class _CreateContractDialogState extends ConsumerState<_CreateContractDialog> {
     }
     final name = _useExistingTenant ? null : _newTenantNameCtrl.text.trim();
     final phone = _useExistingTenant ? null : _newTenantPhoneCtrl.text.trim();
-    final rent = int.parse(_monthlyRentCtrl.text.trim());
-    final deposit = int.tryParse(_depositCtrl.text.trim()) ?? 0;
+    final rent = parseMoney(_monthlyRentCtrl.text)!;
+    final deposit = parseMoney(_depositCtrl.text) ?? 0;
     final billingDay = int.tryParse(_billingDayCtrl.text.trim());
     final requestId = _operation.forPayload([
       widget.propertyId,
@@ -1301,6 +1302,7 @@ class _CreateContractDialogState extends ConsumerState<_CreateContractDialog> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _monthlyRentCtrl,
+                      inputFormatters: const [MoneyInputFormatter()],
                       enabled: !_submitting,
                       decoration: const InputDecoration(
                         labelText: 'Tiền thuê / tháng (đ) *',
@@ -1308,7 +1310,7 @@ class _CreateContractDialogState extends ConsumerState<_CreateContractDialog> {
                       keyboardType: TextInputType.number,
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) return 'Bắt buộc';
-                        final amount = int.tryParse(v.trim());
+                        final amount = parseMoney(v);
                         if (amount == null || amount < 0) {
                           return 'Nhập số tiền từ 0 trở lên.';
                         }
@@ -1318,13 +1320,14 @@ class _CreateContractDialogState extends ConsumerState<_CreateContractDialog> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _depositCtrl,
+                      inputFormatters: const [MoneyInputFormatter()],
                       enabled: !_submitting,
                       decoration:
                           const InputDecoration(labelText: 'Tiền cọc (đ)'),
                       keyboardType: TextInputType.number,
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) return null;
-                        final amount = int.tryParse(v.trim());
+                        final amount = parseMoney(v);
                         if (amount == null || amount < 0) {
                           return 'Nhập số tiền từ 0 trở lên.';
                         }

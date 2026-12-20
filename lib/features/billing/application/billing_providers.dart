@@ -20,6 +20,14 @@ final billingRepositoryProvider = Provider<BillingRepository>((ref) {
 DateTime normalizePeriod(DateTime date) => DateTime(date.year, date.month, 1);
 
 /// Giá điện áp dụng cho kỳ (tháng) đang xem. `null` nếu chưa cài.
+/// Toàn bộ các mức giá điện/nước đã lưu của nhà trọ đang chọn.
+final rateHistoryProvider =
+    FutureProvider.autoDispose<List<PropertyRate>>((ref) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return const [];
+  return ref.watch(billingRepositoryProvider).fetchRateHistory(property.id);
+});
+
 final currentElectricityRateProvider =
     FutureProvider.family<PropertyRate?, DateTime>((ref, period) async {
   final property = ref.watch(currentPropertyProvider);
@@ -143,4 +151,23 @@ final meterCorrectionsProvider = FutureProvider.autoDispose
   return ref
       .watch(billingRepositoryProvider)
       .fetchMeterCorrections(roomId: key.roomId, type: key.type);
+});
+
+/// Hóa đơn của nhà trọ có chỉ số nhưng thiếu tiền điện/nước (mọi kỳ).
+final missingMeterLinesProvider =
+    FutureProvider.autoDispose<List<MissingMeterInvoice>>((ref) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return const [];
+  return ref
+      .watch(billingRepositoryProvider)
+      .fillMissingMeterLines(propertyId: property.id);
+});
+
+/// Ảnh đồng hồ của kỳ [period], theo khóa `roomId|loại`.
+final meterPhotosProvider = FutureProvider.autoDispose
+    .family<Map<String, String>, DateTime>((ref, period) async {
+  final property = ref.watch(currentPropertyProvider);
+  if (property == null) return const {};
+  return ref.watch(billingRepositoryProvider).fetchMeterPhotos(
+      propertyId: property.id, period: normalizePeriod(period));
 });

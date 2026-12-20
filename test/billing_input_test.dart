@@ -41,6 +41,9 @@ class CorrectionCall {
   final bool apply;
 }
 
+/// Ảnh đồng hồ đã gắn, đặt trước khi mount.
+var fakePhotos = <String, String>{};
+
 class FakeBilling extends BillingRepository {
   FakeBilling({this.frozenRooms = const {}})
       : super(SupabaseClient('https://example.invalid', 'k',
@@ -66,6 +69,40 @@ class FakeBilling extends BillingRepository {
       int? waterFlat}) async {
     settings.add((electricity: electricityPrice, water: waterPrice));
   }
+
+  List<PropertyRate> rates = const [];
+  @override
+  Future<List<PropertyRate>> fetchRateHistory(String propertyId) async => rates;
+
+  List<MissingMeterInvoice> missing = const [];
+  final fillCalls = <bool>[];
+  @override
+  Future<List<MissingMeterInvoice>> fillMissingMeterLines(
+      {required String propertyId, bool apply = false}) async {
+    fillCalls.add(apply);
+    final result = missing;
+    if (apply) missing = const [];
+    return result;
+  }
+
+  @override
+  Future<Map<String, String>> fetchMeterPhotos(
+          {required String propertyId, required DateTime period}) async =>
+      fakePhotos;
+
+  /// Hóa đơn đã lập còn tính giá cũ, và các lần gọi tính lại (apply).
+  List<RepriceInvoice> stale = const [];
+  final repriceCalls = <bool>[];
+
+  @override
+  Future<List<RepriceInvoice>> repriceMeterInvoices(
+      {required String propertyId,
+      required DateTime from,
+      bool apply = false}) async {
+    repriceCalls.add(apply);
+    return stale;
+  }
+
   @override
   Future<void> saveMeterReading({
     required String roomId,
@@ -208,8 +245,8 @@ void main() {
         isOwnerProvider.overrideWithValue(owner),
         meterCorrectionsProvider.overrideWith((ref, key) async => const []),
         billingRepositoryProvider.overrideWithValue(fake),
-        currentElectricityRateProvider
-            .overrideWith((ref, period) async => rate(MeterType.electricity, 3500)),
+        currentElectricityRateProvider.overrideWith(
+            (ref, period) async => rate(MeterType.electricity, 3500)),
         currentWaterRateProvider
             .overrideWith((ref, period) async => rate(MeterType.water, 15000)),
         meterSheetProvider.overrideWith((ref, period) async => period == now
@@ -287,15 +324,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('price settings show the current price so it can be changed again',
+  testWidgets(
+      'price settings show the current price so it can be changed again',
       (tester) async {
     final fake = await mount(tester);
     await tester.tap(find.byTooltip('Cài đặt giá điện/nước'));
     await tester.pumpAndSettle();
     final elec = find.byKey(const ValueKey('billing-electricity-price'));
     final water = find.byKey(const ValueKey('billing-water-price'));
-    expect(tester.widget<TextField>(elec).controller!.text, '3500');
-    expect(tester.widget<TextField>(water).controller!.text, '15000');
+    expect(tester.widget<TextField>(elec).controller!.text, '3.500');
+    expect(tester.widget<TextField>(water).controller!.text, '15.000');
 
     // Only the changed price is saved as a new rate.
     await tester.enterText(elec, '4000');
@@ -303,6 +341,78 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.settings.single.electricity, 4000);
     expect(fake.settings.single.water, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('price typed as 4.000 saves 4000 and confirms with a message',
+      (tester) async {
+    final fake = await mount(tester);
+    await tester.tap(find.byTooltip('Cài đặt giá điện/nước'));
+    await tester.pumpAndSettle();
+    final elec = find.byKey(const ValueKey('billing-electricity-price'));
+    await tester.enterText(elec, 'abc');
+    await tester.pump();
+    expect(tester.widget<TextField>(elec).controller!.text, '');
+    await tester.enterText(elec, '4000');
+    await tester.pump();
+    expect(tester.widget<TextField>(elec).controller!.text, '4.000');
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(fake.settings.single.electricity, 4000);
+    // A manager is not asked to reprice issued invoices.
+    expect(fake.repriceCalls, isEmpty);
+    expect(find.textContaining('Đã lưu cài đặt giá áp dụng từ kỳ'),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner is offered to reprice invoices issued at the old price',
+      (tester) async {
+    final fake = await mount(tester, owner: true);
+    final now = normalizePeriod(DateTime.now());
+    fake.stale = [
+      RepriceInvoice(
+        invoiceId: 'i1',
+        roomCode: 'A1',
+        periodMonth: now,
+        oldTotal: 1035000,
+        newTotal: 1040000,
+        paidAmount: 0,
+        blocked: false,
+        lines: const [
+          RepriceLine(
+              type: MeterType.electricity,
+              quantity: 10,
+              oldPrice: 3500,
+              newPrice: 4000),
+        ],
+      ),
+      RepriceInvoice(
+        invoiceId: 'i2',
+        roomCode: 'B1',
+        periodMonth: now,
+        oldTotal: 1035000,
+        newTotal: 1030000,
+        paidAmount: 1035000,
+        blocked: true,
+        lines: const [],
+      ),
+    ];
+    await tester.tap(find.byTooltip('Cài đặt giá điện/nước'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('billing-electricity-price')), '4.000');
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hóa đơn đang tính giá cũ'), findsOneWidget);
+    expect(find.textContaining('Không tính lại được'), findsOneWidget);
+    await screenshot(tester, 'reprice_invoices_dialog',
+        of: find.byType(AlertDialog).last);
+    await tester.tap(find.byKey(const ValueKey('reprice-apply')));
+    await tester.pumpAndSettle();
+    expect(fake.repriceCalls, [false, true]);
+    expect(find.text('Đã lưu giá và tính lại 1 hóa đơn theo giá mới.'),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -418,6 +528,141 @@ void main() {
     expect(find.text('Chốt tháng ${now.month}/${now.year}'), findsOneWidget);
     expect(find.text('Cả trọ'), findsNWidgets(2));
     await screenshot(tester, 'meter_stats_detail');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unusual usage is flagged while typing and in statistics',
+      (tester) async {
+    final now = normalizePeriod(DateTime.now());
+    MeterUsage u(DateTime m, double used) => MeterUsage(
+        roomId: 'A1',
+        roomCode: 'A1',
+        type: MeterType.electricity,
+        period: m,
+        startValue: 0,
+        endValue: used,
+        consumption: used,
+        unitPrice: 3500,
+        amount: (used * 3500).round());
+    await mount(tester, usage: [
+      for (var i = 1; i <= 3; i++) u(DateTime(now.year, now.month - i), 40),
+      u(now, 150),
+    ]);
+    await tester.enterText(end('A1'), '130');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('meter-alert-A1')), findsNothing);
+    await tester.enterText(end('A1'), '200');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('meter-alert-A1')), findsOneWidget);
+    expect(
+        find.byTooltip('Gấp 2,5 lần trung bình 3 tháng (40 kWh). '
+            'Kiểm tra lại đồng hồ hoặc rò rỉ.'),
+        findsOneWidget);
+    await tester.tap(find.text('Thống kê'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cần kiểm tra T${now.month}'), findsOneWidget);
+    expect(find.byKey(const ValueKey('usage-alert-A1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the price dialog lists the price history', (tester) async {
+    final fake = await mount(tester);
+    final now = normalizePeriod(DateTime.now());
+    fake.rates = [
+      rate(MeterType.electricity, 3000),
+      PropertyRate(
+          id: 'new',
+          propertyId: 'p',
+          meterType: MeterType.electricity,
+          unitPrice: 3500,
+          effectiveFrom: now),
+      PropertyRate(
+          id: 'next',
+          propertyId: 'p',
+          meterType: MeterType.electricity,
+          unitPrice: 4000,
+          effectiveFrom: DateTime(now.year, now.month + 1)),
+    ];
+    await tester.tap(find.byTooltip('Cài đặt giá điện/nước'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Lịch sử giá'));
+    await tester.tap(find.text('Lịch sử giá'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Từ ${now.month}/${now.year}: 3.500đ/kWh'),
+        findsOneWidget);
+    expect(find.textContaining('· đang áp dụng'), findsOneWidget);
+    expect(find.textContaining('sắp áp dụng'), findsOneWidget);
+    await screenshot(tester, 'rate_history', of: find.byType(AlertDialog));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner adds electricity and water missing from invoices',
+      (tester) async {
+    final fake = await mount(tester, owner: true);
+    fake.missing = [
+      MissingMeterInvoice(
+        invoiceId: 'i1',
+        roomCode: 'A1',
+        periodMonth: DateTime(2026, 10),
+        oldTotal: 2000000,
+        newTotal: 2385000,
+        paidAmount: 2000000,
+        lines: const [
+          MissingMeterLine(
+              type: MeterType.electricity,
+              start: 100,
+              end: 200,
+              quantity: 100,
+              unitPrice: 3500,
+              amount: 350000),
+          MissingMeterLine(
+              type: MeterType.water,
+              start: 10,
+              end: 12,
+              quantity: 2,
+              unitPrice: 17500,
+              amount: 35000),
+        ],
+      ),
+      MissingMeterInvoice(
+        invoiceId: 'i2',
+        roomCode: 'B1',
+        periodMonth: DateTime(2026, 11),
+        oldTotal: 2000000,
+        newTotal: 2000000,
+        paidAmount: 0,
+        lines: const [],
+        problem: 'Thiếu số đầu kỳ tiền điện',
+      ),
+    ];
+    await tester.tap(find.descendant(
+        of: find.byType(TabBar), matching: find.text('Hóa đơn')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 hóa đơn có chỉ số nhưng chưa tính tiền điện/nước'),
+        findsOneWidget);
+    expect(find.text('Đang thu thiếu khoảng 385.000đ.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('missing-meter-lines-open')));
+    await tester.pumpAndSettle();
+    expect(find.text('Điện: 100 → 200 = 100 kWh × 3.500đ'), findsOneWidget);
+    expect(find.text('Chưa tính được: Thiếu số đầu kỳ tiền điện.'),
+        findsOneWidget);
+    await screenshot(tester, 'missing_meter_lines',
+        of: find.byType(AlertDialog));
+    await tester.tap(find.byKey(const ValueKey('missing-meter-lines-apply')));
+    await tester.pumpAndSettle();
+    expect(fake.fillCalls, [false, true, false]);
+    expect(
+        find.text('Đã bổ sung tiền điện/nước cho 1 hóa đơn.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('missing-meter-lines')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a saved meter photo can be opened from its row', (tester) async {
+    fakePhotos = {'A2|electricity': 'a2/photo.jpg'};
+    addTearDown(() => fakePhotos = {});
+    await mount(tester);
+    expect(find.byTooltip('Xem ảnh đồng hồ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('meter-photo-A2')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -44,6 +44,23 @@ class ExpenseRepository {
         .toList();
   }
 
+  /// Mọi khoản chi từ [from] đến trước [until].
+  Future<List<Expense>> fetchExpensesBetween({
+    required String propertyId,
+    required DateTime from,
+    required DateTime until,
+  }) async {
+    final rows = await _client
+        .from('expenses')
+        .select()
+        .eq('property_id', propertyId)
+        .gte('expense_date', _dateOnly(from))
+        .lt('expense_date', _dateOnly(until));
+    return (rows as List)
+        .map((row) => Expense.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<Expense> createExpense({
     required String propertyId,
     required ExpenseCategory category,

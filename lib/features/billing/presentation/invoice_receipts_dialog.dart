@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -54,7 +55,7 @@ class _InvoiceReceiptsDialogState extends ConsumerState<InvoiceReceiptsDialog> {
   void initState() {
     super.initState();
     _image = widget.initialImage;
-    if (widget.remaining > 0) _amount.text = widget.remaining.toString();
+    if (widget.remaining > 0) _amount.text = formatMoneyInput(widget.remaining);
     _receipts = _load();
   }
 
@@ -106,7 +107,7 @@ class _InvoiceReceiptsDialogState extends ConsumerState<InvoiceReceiptsDialog> {
       });
 
   Future<void> _submit() => _run(() async {
-        final amount = int.tryParse(_amount.text.trim());
+        final amount = parseMoney(_amount.text);
         final image = _image;
         if (amount == null || amount <= 0 || amount > widget.remaining) {
           throw const TenantRequestValidationException(
@@ -239,6 +240,7 @@ class _InvoiceReceiptsDialogState extends ConsumerState<InvoiceReceiptsDialog> {
                               'Gửi biên lai sau khi đã chuyển tiền để chủ trọ kiểm tra và xác nhận.'),
                           TextField(
                             controller: _amount,
+                            inputFormatters: const [MoneyInputFormatter()],
                             enabled: !_busy,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(

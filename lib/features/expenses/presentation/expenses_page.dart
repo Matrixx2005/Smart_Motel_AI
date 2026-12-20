@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../core/utils/user_error.dart';
 import '../../../shared/widgets/workspace_app_bar.dart';
@@ -385,7 +386,7 @@ class _ExpenseFormDialogState extends ConsumerState<_ExpenseFormDialog> {
     final e = widget.expense;
     _descriptionCtrl = TextEditingController(text: e?.description ?? '');
     _amountCtrl =
-        TextEditingController(text: e != null ? e.amount.toString() : '');
+        TextEditingController(text: formatMoneyInput(e?.amount));
     _category = e?.category ?? ExpenseCategory.other;
     _date = e?.expenseDate ?? DateTime.now();
   }
@@ -412,7 +413,7 @@ class _ExpenseFormDialogState extends ConsumerState<_ExpenseFormDialog> {
     setState(() => _submitting = true);
     try {
       final repo = ref.read(expenseRepositoryProvider);
-      final amount = int.parse(_amountCtrl.text.trim());
+      final amount = parseMoney(_amountCtrl.text)!;
       if (_isEdit) {
         await repo.updateExpense(
           expenseId: widget.expense!.id,
@@ -487,11 +488,12 @@ class _ExpenseFormDialogState extends ConsumerState<_ExpenseFormDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _amountCtrl,
+                inputFormatters: const [MoneyInputFormatter()],
                 decoration: const InputDecoration(labelText: 'Số tiền (đ) *'),
                 keyboardType: TextInputType.number,
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) return 'Bắt buộc';
-                  final amount = int.tryParse(v.trim());
+                  final amount = parseMoney(v);
                   if (amount == null || amount <= 0) {
                     return 'Nhập số tiền lớn hơn 0.';
                   }

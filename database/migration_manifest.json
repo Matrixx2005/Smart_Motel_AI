@@ -38,7 +38,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_tenant_accounts": [
     "release_finance.sql",
@@ -56,7 +58,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_release_finance": [
     "management_fixes.sql",
@@ -73,7 +77,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_management_fixes": [
     "property_creation_fix.sql",
@@ -89,7 +95,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "functions": [
     "tenant-accounts",
@@ -111,7 +119,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_property_contract_fix": [
     "tenant_registry_fix.sql",
@@ -125,7 +135,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_invoice_transfer_receipts": [
     "tenant_chat.sql",
@@ -136,7 +148,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_tenant_chat": [
     "messaging_reliability.sql",
@@ -146,7 +160,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_messaging_reliability": [
     "in_app_notifications.sql",
@@ -155,7 +171,9 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_in_app_notifications": [
     "group_chat.sql",
@@ -163,24 +181,41 @@
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_tenant_portal_user_features": [
     "payment_reminders.sql",
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_payment_reminders": [
     "meter_start_readings.sql",
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_meter_start_readings": [
     "meter_corrections.sql",
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
   ],
   "upgrade_from_meter_corrections": [
-    "meter_entry_edits.sql"
+    "meter_entry_edits.sql",
+    "meter_reprice.sql",
+    "meter_tools.sql"
+  ],
+  "upgrade_from_meter_entry_edits": [
+    "meter_reprice.sql",
+    "meter_tools.sql"
+  ],
+  "upgrade_from_meter_reprice": [
+    "meter_tools.sql"
   ]
 }

@@ -1,3 +1,4 @@
+import '../../../../core/utils/money_input.dart';
 import '../../../../core/utils/user_error.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,7 +58,7 @@ class _RenewContractDialogState extends ConsumerState<RenewContractDialog> {
             endDate: _endDate!,
             monthlyRent: _rentController.text.trim().isEmpty
                 ? null
-                : int.parse(_rentController.text.trim()),
+                : parseMoney(_rentController.text)!,
           );
       ref.invalidate(contractsProvider);
       if (mounted) Navigator.pop(context, true);
@@ -111,6 +112,7 @@ class _RenewContractDialogState extends ConsumerState<RenewContractDialog> {
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _rentController,
+                    inputFormatters: const [MoneyInputFormatter()],
                     enabled: !_saving,
                     keyboardType: TextInputType.number,
                     autocorrect: false,
@@ -122,7 +124,7 @@ class _RenewContractDialogState extends ConsumerState<RenewContractDialog> {
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) return null;
-                      final rent = int.tryParse(value.trim());
+                      final rent = parseMoney(value);
                       return rent == null || rent < 0
                           ? 'Nhập số tiền từ 0 trở lên.'
                           : null;

@@ -47,24 +47,45 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get --enforce-lockfile
-      # Only the public Supabase URL and anon key enter the web build.
+      # Only the public Supabase URL and anon key enter the web build. They
+      # are read from repository/environment secrets, or from Variables
+      # (both values are public: they ship inside main.dart.js anyway).
+      - name: Check deploy settings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || vars.SUPABASE_ANON_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=0
+          for name in SUPABASE_URL SUPABASE_ANON_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            value="${!name}"
+            if [ -z "$value" ]; then
+              echo "::error::Missing $name. Add it in Settings > Secrets and variables > Actions > Secrets (Repository secrets), with exactly this name."
+              missing=1
+            else
+              echo "$name: set (${#value} characters)"
+            fi
+          done
+          case "$SUPABASE_URL" in
+            https://*.supabase.co|https://*.supabase.co/) ;;
+            "") ;;
+            *) echo "::error::SUPABASE_URL must look like https://<project>.supabase.co"; missing=1 ;;
+          esac
+          exit $missing
       - name: Build web
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || vars.SUPABASE_ANON_KEY }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Missing SUPABASE_URL or SUPABASE_ANON_KEY repository secret."
-            exit 1
-          fi
           flutter build web --release --no-pub --no-wasm-dry-run --pwa-strategy=none \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_URL="${SUPABASE_URL%/}" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
           command: >-
             pages deploy build/web --project-name=quan-li-nha-tro --branch=main
             --commit-hash=${{ github.sha }} --commit-dirty=true

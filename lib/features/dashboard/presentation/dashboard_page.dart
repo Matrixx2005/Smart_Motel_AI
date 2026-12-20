@@ -194,6 +194,7 @@ class DashboardPage extends ConsumerWidget {
                             const TenantRequestOverview(),
                             const SizedBox(height: 14),
                             ContractExpiryNotice(
+                                listContracts: true,
                                 onOpen: () =>
                                     context.go('/tenants?tab=contracts')),
                             const SizedBox(height: 14),

@@ -124,3 +124,121 @@ class MeterCorrectionEntry {
         correctedBy: json['corrected_by_name'] as String? ?? 'Chủ trọ',
       );
 }
+
+/// Một dòng tiền điện/nước đổi đơn giá khi tính lại hóa đơn.
+class RepriceLine {
+  const RepriceLine(
+      {required this.type,
+      required this.quantity,
+      required this.oldPrice,
+      required this.newPrice});
+  final MeterType type;
+  final double quantity;
+  final int oldPrice, newPrice;
+
+  factory RepriceLine.fromJson(Map<String, dynamic> json) => RepriceLine(
+        type: MeterType.fromDb(json['item_type'] as String),
+        quantity: _num(json['quantity']) ?? 0,
+        oldPrice: _int(json['old_price']),
+        newPrice: _int(json['new_price']),
+      );
+}
+
+/// Một hóa đơn đang tính theo đơn giá cũ (`reprice_meter_invoices`).
+class RepriceInvoice {
+  const RepriceInvoice({
+    required this.invoiceId,
+    required this.roomCode,
+    required this.periodMonth,
+    required this.oldTotal,
+    required this.newTotal,
+    required this.paidAmount,
+    required this.blocked,
+    required this.lines,
+  });
+
+  final String invoiceId, roomCode;
+  final DateTime periodMonth;
+  final int oldTotal, newTotal, paidAmount;
+
+  /// Tổng mới thấp hơn số đã thu: không tính lại được.
+  final bool blocked;
+  final List<RepriceLine> lines;
+
+  int get difference => newTotal - oldTotal;
+
+  factory RepriceInvoice.fromJson(Map<String, dynamic> json) => RepriceInvoice(
+        invoiceId: json['invoice_id'] as String,
+        roomCode: json['room_code'] as String? ?? '',
+        periodMonth: _day(json['period_month']),
+        oldTotal: _int(json['old_total']),
+        newTotal: _int(json['new_total']),
+        paidAmount: _int(json['paid_amount']),
+        blocked: json['blocked'] == true,
+        lines: [
+          for (final l in (json['lines'] as List? ?? const []))
+            RepriceLine.fromJson(Map<String, dynamic>.from(l as Map)),
+        ],
+      );
+}
+
+/// Một dòng tiền điện/nước sẽ được thêm vào hóa đơn đang thiếu.
+class MissingMeterLine {
+  const MissingMeterLine(
+      {required this.type,
+      required this.start,
+      required this.end,
+      required this.quantity,
+      required this.unitPrice,
+      required this.amount});
+  final MeterType type;
+  final double start, end, quantity;
+  final int unitPrice, amount;
+
+  factory MissingMeterLine.fromJson(Map<String, dynamic> json) =>
+      MissingMeterLine(
+        type: MeterType.fromDb(json['item_type'] as String),
+        start: _num(json['start']) ?? 0,
+        end: _num(json['end']) ?? 0,
+        quantity: _num(json['quantity']) ?? 0,
+        unitPrice: _int(json['unit_price']),
+        amount: _int(json['amount']),
+      );
+}
+
+/// Hóa đơn đã lập có chỉ số đồng hồ nhưng chưa có dòng tiền điện/nước.
+class MissingMeterInvoice {
+  const MissingMeterInvoice({
+    required this.invoiceId,
+    required this.roomCode,
+    required this.periodMonth,
+    required this.oldTotal,
+    required this.newTotal,
+    required this.paidAmount,
+    required this.lines,
+    this.problem,
+  });
+
+  final String invoiceId, roomCode;
+  final DateTime periodMonth;
+  final int oldTotal, newTotal, paidAmount;
+  final List<MissingMeterLine> lines;
+
+  /// Lý do chưa tính được (thiếu số đầu kỳ, chưa cài đơn giá...).
+  final String? problem;
+
+  factory MissingMeterInvoice.fromJson(Map<String, dynamic> json) =>
+      MissingMeterInvoice(
+        invoiceId: json['invoice_id'] as String,
+        roomCode: json['room_code'] as String? ?? '',
+        periodMonth: _day(json['period_month']),
+        oldTotal: _int(json['old_total']),
+        newTotal: _int(json['new_total']),
+        paidAmount: _int(json['paid_amount']),
+        problem: json['problem'] as String?,
+        lines: [
+          for (final l in (json['lines'] as List? ?? const []))
+            MissingMeterLine.fromJson(Map<String, dynamic>.from(l as Map)),
+        ],
+      );
+}

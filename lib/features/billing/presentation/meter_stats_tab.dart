@@ -124,6 +124,7 @@ class _MeterStatsTabState extends ConsumerState<MeterStatsTab> {
             final current = totals.last;
             final previous =
                 totals.length > 1 ? totals[totals.length - 2] : null;
+            final alerts = usageAlerts(all, type, widget.period);
             final rangeTotal =
                 totals.fold<double>(0, (s, t) => s + t.consumption);
             final rangeAmount = totals.fold<int>(0, (s, t) => s + t.amount);
@@ -163,6 +164,29 @@ class _MeterStatsTabState extends ConsumerState<MeterStatsTab> {
                       value: '${formatMeter(rangeTotal)} ${type.unit}',
                       note: formatCurrency(rangeAmount)),
                 ]),
+                if (alerts.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _Panel(
+                    title: 'Cần kiểm tra ${_short(widget.period)}',
+                    subtitle: 'Phòng dùng ${type.label.toLowerCase()} khác hẳn '
+                        '3 tháng trước: có thể rò rỉ, đồng hồ hỏng hoặc ghi nhầm số.',
+                    child: Column(children: [
+                      for (final a in alerts)
+                        ListTile(
+                          key: ValueKey('usage-alert-${a.roomId}'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(AppIcons.warningAmber,
+                              color: context.colors.warning),
+                          title: Text(
+                              'Phòng ${a.roomCode}: ${formatMeter(a.consumption)} ${type.unit}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(a.message),
+                        ),
+                    ]),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _Panel(
                   title: 'Cả trọ theo tháng',

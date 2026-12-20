@@ -197,6 +197,86 @@ List<MonthlyMeterTotal> monthlyTotals(
   ];
 }
 
+/// Mức tăng tối thiểu (theo đơn vị đồng hồ) mới đáng báo, để phòng dùng ít
+/// (ví dụ 5 → 11 kWh) không bị báo nhầm.
+double usageAlertMinimum(MeterType type) =>
+    type == MeterType.electricity ? 30 : 3;
+
+/// Trung bình tiêu thụ của phòng trong tối đa 3 tháng liền trước [period]
+/// (chỉ tính tháng có số liệu). `null` khi chưa có tháng nào.
+double? usageBaseline(
+    List<MeterUsage> usage, String roomId, MeterType type, DateTime period) {
+  final start = DateTime(period.year, period.month - 3);
+  final end = DateTime(period.year, period.month);
+  final values = [
+    for (final u in usage)
+      if (u.roomId == roomId &&
+          u.type == type &&
+          u.consumption != null &&
+          !u.period.isBefore(start) &&
+          u.period.isBefore(end))
+        u.consumption!,
+  ];
+  if (values.isEmpty) return null;
+  return values.reduce((a, b) => a + b) / values.length;
+}
+
+/// Lý do cần kiểm tra lại một chỉ số, hoặc `null` nếu bình thường:
+/// tăng từ gấp đôi trung bình 3 tháng trước, hoặc bỗng không tiêu thụ.
+String? usageAlert(double? consumption, double? baseline, MeterType type) {
+  if (consumption == null || baseline == null) return null;
+  final min = usageAlertMinimum(type);
+  final avg = '${formatMeter((baseline * 10).round() / 10)} ${type.unit}';
+  if (baseline > 0 &&
+      consumption >= baseline * 2 &&
+      consumption - baseline >= min) {
+    return 'Gấp ${(consumption / baseline).toStringAsFixed(1).replaceAll('.', ',')} '
+        'lần trung bình 3 tháng ($avg)';
+  }
+  if (consumption == 0 && baseline >= min) {
+    return 'Không tiêu thụ, trong khi trung bình 3 tháng là $avg';
+  }
+  return null;
+}
+
+/// Một phòng có lượng tiêu thụ bất thường trong tháng.
+class UsageAlert {
+  const UsageAlert(
+      {required this.roomId,
+      required this.roomCode,
+      required this.consumption,
+      required this.baseline,
+      required this.message});
+  final String roomId, roomCode, message;
+  final double consumption, baseline;
+}
+
+/// Các phòng cần kiểm tra trong tháng [period], phòng tăng mạnh nhất trước.
+List<UsageAlert> usageAlerts(
+    List<MeterUsage> usage, MeterType type, DateTime period) {
+  final out = <UsageAlert>[];
+  for (final u in usage) {
+    if (u.type != type ||
+        u.period.year != period.year ||
+        u.period.month != period.month) {
+      continue;
+    }
+    final base = usageBaseline(usage, u.roomId, type, period);
+    final message = usageAlert(u.consumption, base, type);
+    if (message == null) continue;
+    out.add(UsageAlert(
+        roomId: u.roomId,
+        roomCode: u.roomCode,
+        consumption: u.consumption!,
+        baseline: base!,
+        message: message));
+  }
+  out.sort((a, b) => (b.consumption - b.baseline)
+      .abs()
+      .compareTo((a.consumption - a.baseline).abs()));
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Tính bảng nhập và thống kê ngay trên máy, dùng khi máy chủ chưa có hàm
 // `meter_entry_sheet`/`meter_usage_report`. Cùng quy ước với phía máy chủ:
@@ -276,7 +356,8 @@ List<MeterSheetRow> buildMeterSheet({
   return result;
 }
 
-/// [rates]: đơn giá theo loại, ngày hiệu lực tăng dần không bắt buộc.
+/// [rates]: đơn giá theo loại, xếp theo thời điểm tạo tăng dần. Nhiều giá
+/// cùng ngày hiệu lực thì giá tạo sau cùng thắng (giống máy chủ).
 List<MeterUsage> buildMeterUsage({
   required DateTime from,
   required DateTime to,
@@ -287,11 +368,14 @@ List<MeterUsage> buildMeterUsage({
   final start = DateTime(from.year, from.month);
   final end = DateTime(to.year, to.month);
   int? priceAt(MeterType type, DateTime period) {
-    final valid = rates
-        .where((r) => r.type == type && !r.effectiveFrom.isAfter(period))
-        .toList()
-      ..sort((a, b) => b.effectiveFrom.compareTo(a.effectiveFrom));
-    return valid.firstOrNull?.price;
+    ({MeterType type, int price, DateTime effectiveFrom})? best;
+    for (final r in rates) {
+      if (r.type != type || r.effectiveFrom.isAfter(period)) continue;
+      if (best == null || !r.effectiveFrom.isBefore(best.effectiveFrom)) {
+        best = r;
+      }
+    }
+    return best?.price;
   }
 
   final groups = <String, List<RawMeterReading>>{};

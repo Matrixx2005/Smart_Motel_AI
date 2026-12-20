@@ -40,3 +40,26 @@ class PropertyRate {
     return 0;
   }
 }
+
+/// Lịch sử giá dễ đọc cho một loại đồng hồ: mỗi kỳ áp dụng chỉ giữ mức lưu
+/// sau cùng (giống cách tính hóa đơn), bỏ các lần lưu lại cùng một giá, xếp
+/// kỳ mới nhất lên đầu.
+///
+/// [rows] phải theo thứ tự lưu: effective_from, created_at, id tăng dần.
+List<PropertyRate> rateHistory(List<PropertyRate> rows, MeterType type) {
+  final byPeriod = <DateTime, PropertyRate>{};
+  for (final r in rows.where((r) => r.meterType == type)) {
+    final key = DateTime(
+        r.effectiveFrom.year, r.effectiveFrom.month, r.effectiveFrom.day);
+    byPeriod.remove(key);
+    byPeriod[key] = r;
+  }
+  final ordered = byPeriod.entries.toList()
+    ..sort((a, b) => a.key.compareTo(b.key));
+  final out = <PropertyRate>[];
+  for (final e in ordered) {
+    if (out.isNotEmpty && out.last.unitPrice == e.value.unitPrice) continue;
+    out.add(e.value);
+  }
+  return out.reversed.toList();
+}

@@ -42,7 +42,7 @@ class _AuthBuildingSceneState extends State<AuthBuildingScene>
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'MÃ´ hÃ¬nh nhÃ  trá» bá»‘n táº§ng 3D. KÃ©o Ä‘á»ƒ xoay cÃ´ng trÃ¬nh.',
+      label: 'Mô hình nhà trọ bốn tầng 3D. Kéo để xoay công trình.',
       child: ExcludeSemantics(
         child: RepaintBoundary(
           child: GestureDetector(

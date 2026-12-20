@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'invoice_receipts_dialog.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../core/utils/user_error.dart';
@@ -30,6 +31,8 @@ import '../domain/property_rate.dart';
 import 'meter_entry_tab.dart';
 import 'meter_stats_tab.dart';
 import 'widgets/meter_correction_dialog.dart';
+import 'widgets/missing_meter_lines_notice.dart';
+import 'widgets/reprice_invoices_dialog.dart';
 
 String _periodLabel(DateTime period) => 'Tháng ${period.month}/${period.year}';
 
@@ -236,6 +239,7 @@ class _InvoicesTabState extends ConsumerState<_InvoicesTab> {
               );
       ref.invalidate(invoicesForPeriodProvider(widget.period));
       ref.invalidate(meterSheetProvider(widget.period));
+      ref.invalidate(missingMeterLinesProvider);
       if (mounted) {
         await showDialog(
           context: context,
@@ -302,26 +306,30 @@ class _InvoicesTabState extends ConsumerState<_InvoicesTab> {
                   _generating ? 'Đang tạo...' : 'Tạo hóa đơn cho cả nhà trọ'),
             )
           : null,
-      body: invoicesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text(userErrorMessage(e))),
-        data: (invoices) {
-          if (invoices.isEmpty) {
-            return const EmptyState(
-              icon: AppIcons.receiptLong,
-              title: 'Chưa có hóa đơn nào trong tháng này',
-              message:
-                  'Bấm "Tạo hóa đơn cho cả nhà trọ" để tạo tự động từ chỉ số đã nhập.',
+      body: Column(children: [
+        const MissingMeterLinesNotice(),
+        Expanded(
+            child: invoicesAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text(userErrorMessage(e))),
+          data: (invoices) {
+            if (invoices.isEmpty) {
+              return const EmptyState(
+                icon: AppIcons.receiptLong,
+                title: 'Chưa có hóa đơn nào trong tháng này',
+                message:
+                    'Bấm "Tạo hóa đơn cho cả nhà trọ" để tạo tự động từ chỉ số đã nhập.',
+              );
+            }
+            return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+              itemCount: invoices.length,
+              itemBuilder: (context, index) => _InvoiceCard(
+                  invoice: invoices[index], onChanged: _onInvoicesChanged),
             );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            itemCount: invoices.length,
-            itemBuilder: (context, index) => _InvoiceCard(
-                invoice: invoices[index], onChanged: _onInvoicesChanged),
-          );
-        },
-      ),
+          },
+        )),
+      ]),
     );
   }
 }
@@ -772,7 +780,7 @@ class _RecordPaymentDialog extends ConsumerStatefulWidget {
 
 class _RecordPaymentDialogState extends ConsumerState<_RecordPaymentDialog> {
   late final _amountCtrl =
-      TextEditingController(text: widget.invoice.remaining.toString());
+      TextEditingController(text: formatMoneyInput(widget.invoice.remaining));
   final _referenceCtrl = TextEditingController();
   PaymentMethod _method = PaymentMethod.cash;
   DateTime _paidAt = DateTime.now();
@@ -788,7 +796,7 @@ class _RecordPaymentDialogState extends ConsumerState<_RecordPaymentDialog> {
 
   Future<void> _submit() async {
     if (_saving) return;
-    final amount = int.tryParse(_amountCtrl.text.trim());
+    final amount = parseMoney(_amountCtrl.text);
     if (amount == null || amount <= 0) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Số tiền không hợp lệ.')));
@@ -842,6 +850,7 @@ class _RecordPaymentDialogState extends ConsumerState<_RecordPaymentDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _amountCtrl,
+              inputFormatters: const [MoneyInputFormatter()],
               enabled: !_saving,
               decoration: const InputDecoration(labelText: 'Số tiền (đ) *'),
               keyboardType: TextInputType.number,
@@ -925,10 +934,11 @@ class _BillingSettingsDialogState
   late final _elecPriceCtrl = TextEditingController();
   late final _waterPriceCtrl = TextEditingController();
   late final _waterPerPersonCtrl = TextEditingController(
-      text: widget.property.waterPricePerPerson?.toString() ?? '');
+      text: formatMoneyInput(widget.property.waterPricePerPerson));
   late final _waterFlatCtrl = TextEditingController(
-      text: widget.property.waterFlatPrice?.toString() ?? '');
+      text: formatMoneyInput(widget.property.waterFlatPrice));
   bool _saving = false;
+  String? _error;
   late DateTime _effectiveFrom = widget.period;
 
   /// Kỳ mà ô đơn giá đang hiện giá của nó; người dùng gõ tay thì không ghi đè.
@@ -939,7 +949,7 @@ class _BillingSettingsDialogState
   void _prefill(PropertyRate? rate, TextEditingController c, bool edited,
       DateTime? filledFor, void Function(DateTime) mark) {
     if (edited || filledFor == _effectiveFrom) return;
-    c.text = rate?.unitPrice.toString() ?? '';
+    c.text = formatMoneyInput(rate?.unitPrice);
     mark(_effectiveFrom);
   }
 
@@ -953,17 +963,25 @@ class _BillingSettingsDialogState
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    final fields = [
+      _elecPriceCtrl,
+      _waterPriceCtrl,
+      _waterPerPersonCtrl,
+      _waterFlatCtrl
+    ];
+    if (fields
+        .any((c) => c.text.trim().isNotEmpty && parseMoney(c.text) == null)) {
+      setState(
+          () => _error = 'Đơn giá phải là số nguyên không âm, ví dụ 3.500.');
+      return;
+    }
+    int? amount(TextEditingController c) => parseMoney(c.text);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      int? amount(TextEditingController c) {
-        if (c.text.trim().isEmpty) return null;
-        final value = int.tryParse(c.text.trim());
-        if (value == null || value < 0) {
-          throw StateError('Đơn giá phải là số nguyên không âm.');
-        }
-        return value;
-      }
-
       // Chỉ thêm mức giá mới khi khác giá đang áp dụng cho kỳ đó, để lưu
       // lại cấu hình nước không sinh thêm dòng giá trùng.
       final elecCurrent = ref
@@ -975,9 +993,8 @@ class _BillingSettingsDialogState
           .valueOrNull
           ?.unitPrice;
       final elec = amount(_elecPriceCtrl);
-      final water = _method == WaterBillingMethod.perM3
-          ? amount(_waterPriceCtrl)
-          : null;
+      final water =
+          _method == WaterBillingMethod.perM3 ? amount(_waterPriceCtrl) : null;
 
       await ref.read(billingRepositoryProvider).saveBillingSettings(
           propertyId: widget.property.id,
@@ -991,12 +1008,50 @@ class _BillingSettingsDialogState
       ref.invalidate(myPropertiesProvider);
       ref.invalidate(currentElectricityRateProvider);
       ref.invalidate(currentWaterRateProvider);
-      if (mounted) Navigator.pop(context);
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(translateDbError(error))));
+      ref.invalidate(rateHistoryProvider);
+      final period = '${_effectiveFrom.month}/${_effectiveFrom.year}';
+      var message = 'Đã lưu cài đặt giá áp dụng từ kỳ $period.';
+
+      // Hóa đơn đã lập giữ giá cũ: chủ trọ được chọn tính lại theo giá mới.
+      // Giá đã lưu xong; lỗi ở bước này chỉ báo lại, không giữ hộp thoại.
+      if (ref.read(isOwnerProvider) && mounted) {
+        try {
+          final repo = ref.read(billingRepositoryProvider);
+          final stale = await repo.repriceMeterInvoices(
+              propertyId: widget.property.id, from: _effectiveFrom);
+          if (stale.isNotEmpty && mounted) {
+            // Không quay vòng chờ phía sau trong lúc chủ trọ đang chọn.
+            setState(() => _saving = false);
+            // ignore: use_build_context_synchronously
+            final apply = await showRepriceInvoicesDialog(context,
+                invoices: stale, from: _effectiveFrom);
+            if (apply) {
+              if (mounted) setState(() => _saving = true);
+              final done = await repo.repriceMeterInvoices(
+                  propertyId: widget.property.id,
+                  from: _effectiveFrom,
+                  apply: true);
+              final updated = done.where((i) => !i.blocked).length;
+              message = 'Đã lưu giá và tính lại $updated hóa đơn theo giá mới.';
+              ref.invalidate(invoicesForPeriodProvider);
+              ref.invalidate(outstandingInvoicesProvider);
+              ref.invalidate(dashboardStatsProvider);
+              ref.invalidate(revenueSeriesProvider);
+              ref.invalidate(meterUsageProvider);
+            } else {
+              message = 'Đã lưu giá mới. ${stale.length} hóa đơn đã lập vẫn '
+                  'giữ giá cũ.';
+            }
+          }
+        } catch (error) {
+          message = 'Đã lưu giá mới nhưng chưa tính lại hóa đơn đã lập: '
+              '${translateDbError(error)}';
+        }
       }
+      if (mounted) Navigator.pop(context);
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (mounted) setState(() => _error = translateDbError(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1066,6 +1121,7 @@ class _BillingSettingsDialogState
                 data: (rate) => TextField(
                   key: const ValueKey('billing-electricity-price'),
                   controller: _elecPriceCtrl,
+                  inputFormatters: const [MoneyInputFormatter()],
                   onChanged: (_) => _elecEdited = true,
                   decoration: InputDecoration(
                     labelText: 'Đơn giá điện (đ/kWh)',
@@ -1105,6 +1161,7 @@ class _BillingSettingsDialogState
                   data: (rate) => TextField(
                     key: const ValueKey('billing-water-price'),
                     controller: _waterPriceCtrl,
+                    inputFormatters: const [MoneyInputFormatter()],
                     onChanged: (_) => _waterEdited = true,
                     decoration: InputDecoration(
                       labelText: 'Đơn giá nước (đ/m³)',
@@ -1118,6 +1175,7 @@ class _BillingSettingsDialogState
               else if (_method == WaterBillingMethod.perPerson)
                 TextField(
                   controller: _waterPerPersonCtrl,
+                  inputFormatters: const [MoneyInputFormatter()],
                   decoration:
                       const InputDecoration(labelText: 'Giá nước / người (đ)'),
                   keyboardType: TextInputType.number,
@@ -1125,10 +1183,19 @@ class _BillingSettingsDialogState
               else
                 TextField(
                   controller: _waterFlatCtrl,
+                  inputFormatters: const [MoneyInputFormatter()],
                   decoration: const InputDecoration(
                       labelText: 'Giá nước khoán / phòng (đ)'),
                   keyboardType: TextInputType.number,
                 ),
+              const SizedBox(height: 8),
+              const _RateHistory(),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!,
+                    key: const ValueKey('billing-settings-error'),
+                    style: TextStyle(color: context.colors.danger)),
+              ],
             ],
           ),
         ),
@@ -1148,6 +1215,78 @@ class _BillingSettingsDialogState
               : const Text('Lưu'),
         ),
       ],
+    );
+  }
+}
+
+/// Các mức giá điện/nước đã dùng, mới nhất trước; đánh dấu giá đang áp dụng
+/// tháng này và giá đã hẹn cho tháng sau.
+class _RateHistory extends ConsumerWidget {
+  const _RateHistory();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(rateHistoryProvider);
+    final rows = async.valueOrNull;
+    if (rows == null || rows.isEmpty) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final thisMonth = DateTime(now.year, now.month);
+    final muted = TextStyle(fontSize: 12, color: context.colors.textSecondary);
+    Widget column(MeterType type) {
+      final history = rateHistory(rows, type);
+      if (history.isEmpty) return const SizedBox.shrink();
+      final current =
+          history.where((r) => !r.effectiveFrom.isAfter(thisMonth)).firstOrNull;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(type == MeterType.electricity ? 'Điện' : 'Nước (theo m³)',
+              style: const TextStyle(fontWeight: FontWeight.w600)),
+          for (final r in history.take(6))
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text:
+                          'Từ ${r.effectiveFrom.month}/${r.effectiveFrom.year}: '),
+                  TextSpan(
+                      text: '${formatCurrency(r.unitPrice)}/${type.unit}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  if (identical(r, current))
+                    TextSpan(
+                        text: '  · đang áp dụng',
+                        style: TextStyle(color: context.colors.success))
+                  else if (r.effectiveFrom.isAfter(thisMonth))
+                    TextSpan(
+                        text: '  · sắp áp dụng',
+                        style: TextStyle(color: context.colors.warning)),
+                ]),
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        key: const ValueKey('rate-history'),
+        tilePadding: EdgeInsets.zero,
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        expandedAlignment: Alignment.centerLeft,
+        childrenPadding: const EdgeInsets.only(left: 40, bottom: 8),
+        leading: const Icon(AppIcons.schedule),
+        title: const Text('Lịch sử giá', style: TextStyle(fontSize: 14)),
+        subtitle: Text('Hóa đơn mỗi tháng dùng giá đang áp dụng của tháng đó.',
+            style: muted),
+        children: [
+          column(MeterType.electricity),
+          const SizedBox(height: 8),
+          column(MeterType.water),
+        ],
+      ),
     );
   }
 }

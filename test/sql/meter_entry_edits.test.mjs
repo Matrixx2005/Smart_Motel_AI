@@ -17,7 +17,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(text) returns text[] language sql as $$select (string_to_array($1,'/'))[1:array_length(string_to_array($1,'/'),1)-1]$$;
 grant usage on schema public,auth,storage to anon,authenticated,service_role;`);
 const manifest=JSON.parse(await read('migration_manifest.json'));
-assert.equal(manifest.fresh_install.at(-1),'meter_entry_edits.sql');
+assert.ok(manifest.fresh_install.includes('meter_entry_edits.sql'));
 for(const file of manifest.fresh_install) {
  await db.exec((await read(file)).replace('create extension if not exists "pgcrypto";',''));
  if(file==='supabase_migration.sql') await db.exec('grant select,insert,update,delete on all tables in schema public to authenticated;grant usage,select on all sequences in schema public to authenticated;');

@@ -1,3 +1,4 @@
+import '../../../core/utils/money_input.dart';
 import 'package:quan_li_nha_tro/core/theme/app_icons.dart';
 import '../../../core/utils/user_error.dart';
 import '../../../shared/widgets/workspace_app_bar.dart';
@@ -236,7 +237,7 @@ class _ServiceFormDialogState extends ConsumerState<_ServiceFormDialog> {
     final s = widget.service;
     _nameCtrl = TextEditingController(text: s?.name ?? '');
     _unitPriceCtrl = TextEditingController(
-      text: s != null ? s.unitPrice.toString() : '',
+      text: formatMoneyInput(s?.unitPrice),
     );
     _billingType = s?.billingType ?? ServiceBillingType.perRoom;
     _isActive = s?.isActive ?? true;
@@ -254,7 +255,7 @@ class _ServiceFormDialogState extends ConsumerState<_ServiceFormDialog> {
     setState(() => _submitting = true);
     try {
       final repo = ref.read(serviceRepositoryProvider);
-      final unitPrice = int.parse(_unitPriceCtrl.text.trim());
+      final unitPrice = parseMoney(_unitPriceCtrl.text)!;
       if (_isEdit) {
         await repo.updateService(
           serviceId: widget.service!.id,
@@ -315,13 +316,14 @@ class _ServiceFormDialogState extends ConsumerState<_ServiceFormDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _unitPriceCtrl,
+                inputFormatters: const [MoneyInputFormatter()],
                 decoration: const InputDecoration(
                   labelText: 'Đơn giá (đ) *',
                 ),
                 keyboardType: TextInputType.number,
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) return 'Bắt buộc';
-                  final amount = int.tryParse(v.trim());
+                  final amount = parseMoney(v);
                   if (amount == null || amount < 0) {
                     return 'Nhập số tiền từ 0 trở lên.';
                   }
